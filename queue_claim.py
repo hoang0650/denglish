@@ -71,7 +71,7 @@ return ARGV[1]
 
 
 def claim(client, prefix, heavy_kinds, slots, ttl):
-    ns = prefix.rstrip(':') + ':'
+    ns = prefix + ':'
     raw = client.eval(CLAIM_LUA, 3, ns + 'aimx:q:paid', ns + 'aimx:q:free',
                       ns + 'aimx:running', ns + 'aimx:job:', str(time.time()),
                       max(1, int(slots)), json.dumps({k: True for k in heavy_kinds}),
@@ -80,7 +80,7 @@ def claim(client, prefix, heavy_kinds, slots, ttl):
 
 
 def commit_finish(client, prefix, row, ttl, token=''):
-    ns = prefix.rstrip(':') + ':'
+    ns = prefix + ':'
     raw = client.eval(FINISH_LUA, 4, ns + 'aimx:job:' + row['id'], ns + 'aimx:running',
                       ns + 'aimx:q:paid', ns + 'aimx:q:free',
                       json.dumps(row, ensure_ascii=False, separators=(',', ':'), default=str),
