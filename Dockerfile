@@ -36,7 +36,7 @@ RUN if [ "$AIMX_GPU_DEPS" = "1" ]; then \
    && pip install --no-cache-dir --no-deps chatterbox-tts==0.1.7 vieneu==3.8.3 neucodec==0.0.6 \
    && python -c "import torch; assert torch.__version__.startswith('2.8.0'), torch.__version__" ; \
     fi
-COPY catalog.py db.py media.py handler.py pod_pull.py http_server.py prefetch_volume.py ./
+COPY catalog.py db.py media.py handler.py pod_pull.py queue_claim.py http_server.py prefetch_volume.py ./
 COPY migrations ./migrations
 COPY scripts ./scripts
 COPY artifacts.py ./

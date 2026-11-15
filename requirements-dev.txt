@@ -1,5 +1,6 @@
 # Unit tests only (no GPU, no network).
 pytest==8.4.2
+fakeredis[lua]==2.40.0
 redis==8.1.0
 psycopg[binary]==3.3.6
 huggingface_hub==1.33.0

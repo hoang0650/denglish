@@ -1,0 +1,12 @@
+name: Queue protocol checks
+on: [push, pull_request]
+jobs:
+  queue:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install pytest==8.4.2 redis==8.1.0 'fakeredis[lua]==2.40.0'
+      - run: python -m pytest tests/test_redis_contract.py tests/test_queue_claim_atomic.py -q
