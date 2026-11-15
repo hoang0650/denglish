@@ -56,3 +56,15 @@ def test_wrong_claim_token_cannot_finish_job():
     running = claim(client, 'test', {'video'}, 3, 3600)
     unchanged = commit_finish(client, 'test', dict(running, status='succeeded'), 3600, 'wrong')
     assert unchanged['status'] == 'running'
+
+
+def test_trailing_colon_namespace_matches_existing_production_keys():
+    client = fakeredis.FakeRedis(decode_responses=True)
+    client.set('production::aimx:job:one', json.dumps({'id': 'one', 'status': 'queued', 'kind': 'tts'}))
+    client.zadd('production::aimx:q:paid', {'one': 1})
+    running = claim(client, 'production:', {'video'}, 3, 3600)
+    assert running['id'] == 'one'
+    finished = commit_finish(client, 'production:', dict(running, status='succeeded'), 3600, running['claimToken'])
+    assert finished['status'] == 'succeeded'
+    assert json.loads(client.get('production::aimx:job:one'))['status'] == 'succeeded'
+    assert client.scard('production::aimx:running') == 0
