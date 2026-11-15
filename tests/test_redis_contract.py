@@ -48,7 +48,7 @@ def test_highest_score_first_and_head_not_skipped(fake):
     # A video at the head of paid must wait for the running light job; nothing else jumps it.
     _job(fake, "vid", "fast", "paid", 1)
     assert pod_pull.lease() is None
-    assert "low" in fake.zsets[f"{P}:aimx:q:free"]
+    assert fake.zscore(f"{P}:aimx:q:free", 'low') is not None
 
 
 def test_light_slots(fake, monkeypatch):
@@ -65,7 +65,7 @@ def test_lease_and_finish_rows(fake):
     row = pod_pull.lease()
     stored = json.loads(fake.get(f"{P}:aimx:job:j1"))
     assert stored["status"] == "running" and stored["position"] == 0 and stored["startedAt"] > 0
-    assert fake.ttl[f"{P}:aimx:job:j1"] == 7 * 24 * 3600
+    assert 0 < fake.ttl(f"{P}:aimx:job:j1") <= 7 * 24 * 3600
     assert "j1" in fake.smembers(f"{P}:aimx:running")
     out = pod_pull.finish(row["id"], status="succeeded", gpu_seconds=2.5,
                           output={"artifact_url": "aimx-artifact://a1", "artifact_id": "a1", "model": "m", "license": "MIT",

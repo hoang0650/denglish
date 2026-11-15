@@ -18,11 +18,13 @@ from __future__ import annotations
 import hmac
 import json
 import os
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import handler
 
 MAX_BODY = int(os.environ.get("AIMX_HTTP_MAX_BODY", str(150 * 1024 * 1024)) or str(150 * 1024 * 1024))
+_gpu_slots = threading.BoundedSemaphore(max(1, int(os.environ.get('AIMX_HTTP_CONCURRENCY', '1'))))
 
 
 def _authorized(header: str) -> bool:
@@ -57,6 +59,16 @@ class AimxHandler(BaseHTTPRequestHandler):
         self._send(404, {"status": "failed", "error": "not found"})
 
     def do_POST(self) -> None:  # noqa: N802
+        if not _gpu_slots.acquire(blocking=False):
+            self.close_connection = True
+            self._send(503, {'status': 'failed', 'error': 'worker_busy'})
+            return
+        try:
+            self._post_job()
+        finally:
+            _gpu_slots.release()
+
+    def _post_job(self) -> None:
         path = self.path.split("?", 1)[0]
         kind = handler._KIND_FROM_PATH.get(path)
         if not kind:

@@ -36,6 +36,7 @@ from typing import Any, Optional
 
 import db
 import handler
+from queue_claim import claim, commit_finish
 
 JOB_TTL = 7 * 24 * 3600
 _client: Any = None
@@ -206,27 +207,10 @@ def _peek(lane: str) -> Optional[str]:
 
 
 def lease() -> Optional[dict]:
-    client = _redis()
-    running = running_jobs()
-    for lane in ("paid", "free"):
-        jid = _peek(lane)
-        if not jid:
-            continue
-        row = job_row(jid)
-        if not row:
-            client.zrem(_lane_key(lane), jid)
-            continue
-        if not can_admit(str(row.get("kind") or ""), running):
-            return None
-        client.zrem(_lane_key(lane), jid)
-        row["status"] = "running"
-        row["startedAt"] = time.time()
-        row["position"] = 0
-        save(row)
-        client.sadd(_running_key(), jid)
-        db.job_started({k: v for k, v in row.items() if k != "payload"}, runtime="pod")
-        return row
-    return None
+    row = claim(_redis(), prefix(), handler.VIDEO_KINDS | handler.TRAIN_KINDS, _light_slots(), JOB_TTL)
+    if row:
+        db.job_started({k: v for k, v in row.items() if k != 'payload'}, runtime='pod')
+    return row
 
 
 def finish(
@@ -236,6 +220,7 @@ def finish(
     error: str = "",
     gpu_seconds: Any = None,
     output: Optional[dict] = None,
+    claim_token: Optional[str] = None,
 ) -> dict:
     client = _redis()
     row = job_row(job_id) or {"id": job_id, "createdAt": time.time()}
@@ -261,10 +246,7 @@ def finish(
                 row = trial
             else:
                 row["result_truncated"] = True
-    save(row)
-    client.srem(_running_key(), job_id)
-    for lane in ("paid", "free"):
-        client.zrem(_lane_key(lane), job_id)
+    row = commit_finish(client, prefix(), row, JOB_TTL, claim_token) or row
     db.job_finished(row, runtime="pod", output=output)
     return row
 
@@ -289,7 +271,7 @@ def step() -> int:
     try:
         result = handler.execute(str(job.get("kind") or ""), payload, job_id=str(job["id"]))
     except Exception as exc:  # noqa: BLE001
-        finish(str(job["id"]), status="failed", error=str(exc)[:300])
+        finish(str(job["id"]), status="failed", error=str(exc)[:300], claim_token=job.get('claimToken'))
         return 1
     status = str(result.get("status") or "succeeded")
     if status == "handed_off":
@@ -298,6 +280,7 @@ def step() -> int:
         status = "succeeded"
     finish(
         str(job["id"]),
+        claim_token=job.get('claimToken'),
         status=status,
         error=str(result.get("error") or ""),
         gpu_seconds=result.get("gpu_seconds"),

@@ -96,7 +96,7 @@ def test_collect_persists_to_postgres_and_redis_and_deletes(scratch, stores):
     assert inserts[0][1][-1] == b"\x89PNG fake"
     stored = json.loads(fake.get(f"{P}:aimx:artifact:{aid}"))
     assert base64.b64decode(stored["data_base64"]) == b"\x89PNG fake"
-    assert fake.ttl[f"{P}:aimx:artifact:{aid}"] == 7 * 24 * 3600
+    assert 0 < fake.ttl(f"{P}:aimx:artifact:{aid}") <= 7 * 24 * 3600
 
 
 def test_collect_refuses_output_on_volume(scratch, stores):
