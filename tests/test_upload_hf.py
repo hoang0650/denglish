@@ -6,7 +6,7 @@ import json
 import hashlib
 from pathlib import Path
 
-from upload_hf import upload_files
+from upload_hf import upload, upload_files
 from model_cards import adapter_card
 from upload_gguf_hf import upload as upload_gguf
 
@@ -42,6 +42,19 @@ class UploadFilesTest(unittest.TestCase):
             self.assertIn("DEMO/SANDBOX", card)
             self.assertIn("133", card)
             self.assertIn("does not directly see images or hear audio", card)
+
+    def test_legacy_denglish_manifest_without_demo_flag_can_update_card(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            (folder / "adapter_config.json").write_text(
+                json.dumps({"base_model_name_or_path": "unsloth/llama-3-8b-Instruct"}),
+                encoding="utf-8")
+            (folder / "adapter_model.safetensors").write_bytes(b"adapter")
+            (folder / "training_manifest.json").write_text(json.dumps({
+                "project": "denglish", "hub_target": "phgrouptechs/Denglish-8B-Instruct",
+                "base_model": "unsloth/llama-3-8b-Instruct",
+            }), encoding="utf-8")
+            upload("denglish", local_path=folder, card_only=True)
 
     def test_gguf_upload_rejects_public_demo_and_bad_checksum(self):
         with tempfile.TemporaryDirectory() as temp:

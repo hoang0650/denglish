@@ -41,7 +41,7 @@ def upload(project, local_path=None, confirm=False, private=True, demo=False, ca
         raise FileNotFoundError(f"Training manifest missing: {manifest_path}")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     expected = DEMO_HUB if demo else PROFILES[project]["hub"]
-    if manifest.get("project") != project or manifest.get("demo_only") is not demo:
+    if manifest.get("project") != project or manifest.get("demo_only", False) is not demo:
         raise ValueError("Training manifest does not match requested project/demo mode")
     if manifest.get("hub_target") != (None if demo else expected):
         raise ValueError("Training manifest does not match requested Hugging Face target")
