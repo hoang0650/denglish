@@ -206,7 +206,18 @@ Trên pod, có thể chạy cả ba bước bằng `bash run_demo_hotel.sh`.
 
 Kiểm tra `outputs/hotel-agent-demo/training_manifest.json` có
 `"demo_only": true`, rồi đánh giá thủ công bằng tình huống mới trước khi dùng.
-`upload_hf.py` từ chối adapter demo dù có `--confirm-upload`.
+Chỉ tải adapter demo vào repo riêng tư `phgrouptechs/hotel-agent-demo`:
+
+```bash
+python upload_hf.py --project hotel-agent --demo
+python upload_hf.py --project hotel-agent --demo --confirm-upload
+```
+
+Lệnh này từ chối `--public`, kiểm tra `demo_only` và tạo model card ghi rõ
+DEMO/SANDBOX. Repo `phgrouptechs/hotel-agent` vẫn dành cho dữ liệu thật đã
+được duyệt; không chép artifact demo vào đó. Với Denglish đã có trên Hub, có
+thể cập nhật riêng model card từ manifest và adapter hiện hành bằng
+`python upload_hf.py --project denglish --card-only --confirm-upload --public`.
 
 Ở runtime, kênh Facebook/Zalo/Telegram nhận media qua webhook và kiểm tra quyền
 truy cập. Bộ OCR phù hợp với loại ảnh xử lý ảnh; PhoWhisper hoặc STT phù hợp
@@ -238,11 +249,13 @@ cmake --build ../llama.cpp/build --config Release -j 8
 ```
 
 Sau khi train xong và có adapter trong `outputs/denglish` và
-`outputs/hotel-agent`, kiểm tra rồi build cả hai:
+`outputs/hotel-agent-demo`, kiểm tra rồi build từng model:
 
 ```bash
-python build_and_push_gguf.py --project all --llama-cpp-dir ../llama.cpp --dry-run
-python build_and_push_gguf.py --project all --llama-cpp-dir ../llama.cpp
+python build_and_push_gguf.py --project denglish --llama-cpp-dir ../llama.cpp --dry-run
+python build_and_push_gguf.py --project denglish --llama-cpp-dir ../llama.cpp
+python build_and_push_gguf.py --project hotel-agent --adapter-dir outputs/hotel-agent-demo --llama-cpp-dir ../llama.cpp --dry-run
+python build_and_push_gguf.py --project hotel-agent --adapter-dir outputs/hotel-agent-demo --llama-cpp-dir ../llama.cpp
 ```
 
 Chạy riêng từng model cũng được: `--project denglish` hoặc
@@ -258,8 +271,22 @@ chạy thử 16 token bằng `llama-cli -cnv -st -ngl 0` trên **CPU**. Kết qu
 
 ```text
 outputs/gguf/denglish/Denglish-8B-Instruct-Q4_K_M.gguf
-outputs/gguf/hotel-agent/hotel-agent-8B-Q4_K_M.gguf
+outputs/gguf/hotel-agent-demo/hotel-agent-8B-DEMO-Q4_K_M.gguf
 ```
+
+Sau khi đối chiếu `gguf_build_manifest.json`, SHA-256, smoke test và quyền dữ
+liệu, tải riêng từng bản GGUF cùng model card:
+
+```bash
+python upload_gguf_hf.py --folder outputs/gguf/denglish
+python upload_gguf_hf.py --folder outputs/gguf/denglish --confirm-upload --public
+python upload_gguf_hf.py --folder outputs/gguf/hotel-agent-demo
+python upload_gguf_hf.py --folder outputs/gguf/hotel-agent-demo --confirm-upload
+```
+
+Denglish GGUF vào `phgrouptechs/Denglish-8B-Instruct-GGUF`; hotel-agent demo
+GGUF vào repo **riêng tư** `phgrouptechs/hotel-agent-demo-GGUF`. Script không
+tải F16 hoặc `merged-hf/`; trên Hub chỉ có Q4, model card và manifest checksum.
 
 Mỗi thư mục còn có `merged-hf/`, file F16 trung gian và
 `gguf_build_manifest.json` (base, kiểu lượng tử, SHA-256, kết quả smoke test).
@@ -271,7 +298,7 @@ Ví dụ chạy GGUF trên máy chỉ có CPU:
 
 ```bash
 ../llama.cpp/build/bin/llama-cli -m outputs/gguf/denglish/Denglish-8B-Instruct-Q4_K_M.gguf -p "Giải thích câu: She go yesterday" -cnv -st -n 128 -ngl 0 -t 4
-../llama.cpp/build/bin/llama-cli -m outputs/gguf/hotel-agent/hotel-agent-8B-Q4_K_M.gguf -p "Tôi cần phòng cho hai người" -cnv -st -n 128 -ngl 0 -t 4
+../llama.cpp/build/bin/llama-cli -m outputs/gguf/hotel-agent-demo/hotel-agent-8B-DEMO-Q4_K_M.gguf -p "Tôi cần phòng cho hai người" -cnv -st -n 128 -ngl 0 -t 4
 ```
 
 GGUF chỉ chạy **LLM văn bản** trên CPU; OCR, nhận dạng giọng nói, tạo giọng và

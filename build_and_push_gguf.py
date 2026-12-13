@@ -1,7 +1,4 @@
-"""Merge a Denglish/hotel-agent LoRA and build a CPU GGUF.
-
-Despite the legacy filename, this script does not upload to Hugging Face.
-"""
+"""Merge a Denglish/hotel-agent LoRA and build a CPU GGUF locally."""
 
 from __future__ import annotations
 
@@ -46,7 +43,8 @@ def inspect_adapter(folder: Path, project: str) -> dict:
         raise ValueError("Adapter config and training manifest disagree on the base model")
     if not training_base:
         raise ValueError("Adapter does not record its training base model")
-    return {"training_base": training_base, "merge_base": full_precision_base(training_base)}
+    return {"training_base": training_base, "merge_base": full_precision_base(training_base),
+            "demo_only": manifest.get("demo_only") is True}
 
 
 def resolve_adapter(project: str, override: str | None, *, dry_run: bool) -> Path:
@@ -102,10 +100,11 @@ def build(project: str, adapter: str | None, llama_cpp: Path, output_root: Path,
     folder = resolve_adapter(project, adapter, dry_run=dry_run)
     adapter_info = inspect_adapter(folder, project)
     converter, quantizer, client = llama_tools(llama_cpp)
-    target = output_root / project
+    target = output_root / ("hotel-agent-demo" if adapter_info["demo_only"] else project)
     merged_dir = target / "merged-hf"
-    f16_file = target / f"{NAMES[project]}-F16.gguf"
-    gguf_file = target / f"{NAMES[project]}-{quant}.gguf"
+    name = NAMES[project] + ("-DEMO" if adapter_info["demo_only"] else "")
+    f16_file = target / f"{name}-F16.gguf"
+    gguf_file = target / f"{name}-{quant}.gguf"
     if target.exists() and any(target.iterdir()):
         raise FileExistsError(f"Output is not empty; choose a new --output-root: {target}")
     print(f"{project}: {folder} + {adapter_info['merge_base']} -> {gguf_file}")
@@ -118,10 +117,11 @@ def build(project: str, adapter: str | None, llama_cpp: Path, output_root: Path,
 
     target.mkdir(parents=True)
     dtype = torch.float16 if torch.cuda.is_available() else torch.float32
+    os.environ["USE_HUB_KERNELS"] = "0"
     base = AutoModelForCausalLM.from_pretrained(
         adapter_info["merge_base"], dtype=dtype,
         device_map="auto" if torch.cuda.is_available() else "cpu",
-        low_cpu_mem_usage=True, token=os.environ.get("HF_TOKEN"),
+        low_cpu_mem_usage=True, token=os.environ.get("HF_TOKEN"), use_kernels=False,
     )
     peft_model = PeftModel.from_pretrained(base, str(folder))
     merged = peft_model.merge_and_unload(safe_merge=True)
@@ -147,6 +147,7 @@ def build(project: str, adapter: str | None, llama_cpp: Path, output_root: Path,
     (target / "gguf_build_manifest.json").write_text(json.dumps({
         "project": project, "adapter": str(folder), "training_base": adapter_info["training_base"],
         "merge_base": adapter_info["merge_base"], "quantization": quant,
+        "demo_only": adapter_info["demo_only"],
         "gguf_file": gguf_file.name, "sha256": sha256(gguf_file),
         "cpu_smoke_test": "passed", "llama_cpp": str(llama_cpp.resolve()),
     }, ensure_ascii=False, indent=2), encoding="utf-8")
