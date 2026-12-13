@@ -36,7 +36,27 @@ thư mục gốc của repo trên máy có CUDA GPU (ví dụ RunPod). Các lệ
 
 3. Đặt `HF_TOKEN` bằng secret của RunPod hoặc biến môi trường trước khi upload;
    không ghi token vào code, JSONL, README hoặc Git. Tài khoản có quyền ghi vào
-   namespace `phgrouptechs`.
+   namespace `phgrouptechs`. Token loại `read` không thể upload. Dùng token
+   `write`, hoặc token fine-grained có quyền ghi nội dung vào đúng model repo.
+   Kiểm tra tài khoản của token trên chính pod đang train (không in token):
+
+   ```bash
+   python - <<'PY'
+   import os
+   from huggingface_hub import HfApi
+   token = os.environ.get("HF_TOKEN")
+   if not token:
+       raise SystemExit("HF_TOKEN chưa được đặt trên pod này")
+   print("Hugging Face account:", HfApi(token=token).whoami()["name"])
+   PY
+   ```
+
+   Lệnh này chỉ xác nhận tài khoản; quyền ghi vào repo được Hugging Face kiểm tra
+   khi upload. Nếu gặp `403 Forbidden` tại `/preupload/main`, thay secret
+   `HF_TOKEN` bằng token có quyền ghi của tài khoản được cấp quyền trên repo,
+   mở phiên shell mới rồi chạy lại `upload_hf.py --confirm-upload` (thêm `--public`
+   nếu repo đích công khai). Adapter đã train trong `outputs/` vẫn dùng được,
+   không cần train lại.
 
 `outputs/`, `processed_dataset/` và `pronunciation_data/` được Git bỏ qua. Giữ
 audio, hội thoại và dữ liệu cá nhân ngoài repo/commit. GPU, dung lượng và thời

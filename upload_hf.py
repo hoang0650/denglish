@@ -44,7 +44,7 @@ def upload(project, local_path=None, confirm=False, private=True):
     if not token:
         raise RuntimeError("HF_TOKEN is required")
     from huggingface_hub import HfApi
-    from huggingface_hub.errors import RepositoryNotFoundError
+    from huggingface_hub.errors import HfHubHTTPError, RepositoryNotFoundError
     api = HfApi(token=token)
     try:
         existing = api.repo_info(expected, repo_type="model")
@@ -53,10 +53,19 @@ def upload(project, local_path=None, confirm=False, private=True):
     if existing is not None and not existing.private and private:
         raise ValueError("Target repository is public. Review data rights, then run "
                          f"python upload_hf.py --project {project} --confirm-upload --public")
-    api.create_repo(expected, repo_type="model", private=private, exist_ok=True)
-    api.upload_folder(folder_path=str(folder), repo_id=expected, repo_type="model",
-                      allow_patterns=files,
-                      commit_message=f"Update reviewed {project} LoRA adapter")
+    try:
+        api.create_repo(expected, repo_type="model", private=private, exist_ok=True)
+        api.upload_folder(folder_path=str(folder), repo_id=expected, repo_type="model",
+                          allow_patterns=files,
+                          commit_message=f"Update reviewed {project} LoRA adapter")
+    except HfHubHTTPError as error:
+        if error.response is not None and error.response.status_code == 403:
+            raise PermissionError(
+                f"HF_TOKEN cannot write to {expected}. Use a Hugging Face write token "
+                "or a fine-grained token with write access to this model repository, "
+                "and check that its account can write in the repository namespace."
+            ) from None
+        raise
     print(f"Uploaded {expected}")
 
 
