@@ -1,0 +1,11 @@
+# Denglish tutor and hotel-agent data preparation, QLoRA training and upload.
+# Install a CUDA-enabled torch build first, following README_TRAINING.md.
+# Voice/OCR runtimes are optional and are not required to prepare or train these
+# text adapters; in particular, PyAV must not block installation of datasets.
+datasets
+transformers
+peft
+trl
+bitsandbytes
+accelerate
+huggingface_hub

@@ -15,12 +15,24 @@ thư mục gốc của repo trên máy có CUDA GPU (ví dụ RunPod). Các lệ
 1. Dùng Python 3.10+ trong virtual environment trên máy Linux có GPU. Cài bản
    PyTorch và torchaudio tương thích driver/CUDA theo
    [hướng dẫn chính thức của PyTorch](https://pytorch.org/get-started/locally/).
-2. Trong thư mục repo, cài các gói còn lại và kiểm tra GPU:
+2. Trong thư mục repo, cài **phụ thuộc train** và kiểm tra GPU:
 
    ```bash
-   python -m pip install -r requirements.txt
+   python -m pip install -r requirements.training.txt
+   python -c "import datasets, transformers, peft, trl, bitsandbytes, accelerate; print('training dependencies OK')"
    python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'no CUDA')"
    ```
+
+   `requirements.txt` gồm cả `faster-whisper`, TTS và các thư viện cho luồng
+   nghe/nói. Không cần cài các gói đó để chạy `data_preparation.py`,
+   `data_preparation1.py` và `train.py`. Trên pod mới, PyAV (`av`) có thể bị
+   build từ source và dừng ở lỗi `pkg-config is required for building PyAV`;
+   khi đó `pip install -r requirements.txt` chưa hoàn tất, nên bước chuẩn bị
+   dữ liệu tiếp theo báo `No module named 'datasets'`. Chạy lệnh cài
+   `requirements.training.txt` ở trên để tiếp tục train. Nếu cần cài riêng
+   luồng giọng nói sau này, kiểm tra `python --version` và dùng môi trường có
+   wheel PyAV tương thích; khi phải build từ source, cài `pkg-config` cùng
+   thư viện FFmpeg development trước khi cài gói âm thanh.
 
 3. Đặt `HF_TOKEN` bằng secret của RunPod hoặc biến môi trường trước khi upload;
    không ghi token vào code, JSONL, README hoặc Git. Tài khoản có quyền ghi vào
