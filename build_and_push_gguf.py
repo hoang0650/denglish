@@ -114,7 +114,7 @@ def normalize_converter_tokenizer(merged_dir: Path) -> None:
 
 
 def build(project: str, adapter: str | None, llama_cpp: Path, output_root: Path,
-          quant: str, *, dry_run: bool = False) -> Path:
+          quant: str, *, dry_run: bool = False, resume: bool = False) -> Path:
     folder = resolve_adapter(project, adapter, dry_run=dry_run)
     adapter_info = inspect_adapter(folder, project)
     converter, quantizer, client = llama_tools(llama_cpp)
@@ -123,42 +123,53 @@ def build(project: str, adapter: str | None, llama_cpp: Path, output_root: Path,
     name = NAMES[project] + ("-DEMO" if adapter_info["demo_only"] else "")
     f16_file = target / f"{name}-F16.gguf"
     gguf_file = target / f"{name}-{quant}.gguf"
-    if target.exists() and any(target.iterdir()):
+    if target.exists() and any(target.iterdir()) and not resume:
         raise FileExistsError(f"Output is not empty; choose a new --output-root: {target}")
     print(f"{project}: {folder} + {adapter_info['merge_base']} -> {gguf_file}")
     if dry_run:
         return gguf_file
 
-    import torch
-    from peft import PeftModel
-    from transformers import AutoModelForCausalLM, AutoTokenizer
+    target.mkdir(parents=True, exist_ok=True)
+    if resume:
+        required = ("config.json", "tokenizer.json", "tokenizer_config.json", "model.safetensors.index.json")
+        if not all((merged_dir / name).is_file() for name in required):
+            raise FileNotFoundError("Cannot resume without a complete merged Hugging Face model")
+        merged_config = json.loads((merged_dir / "config.json").read_text(encoding="utf-8"))
+        expected_type = "llama" if project == "denglish" else "qwen3"
+        if merged_config.get("model_type") != expected_type:
+            raise ValueError("Merged model architecture differs from the requested project")
+    else:
+        import torch
+        from peft import PeftModel
+        from transformers import AutoModelForCausalLM, AutoTokenizer
 
-    target.mkdir(parents=True)
-    dtype = torch.float16 if torch.cuda.is_available() else torch.float32
-    os.environ["USE_HUB_KERNELS"] = "0"
-    base = AutoModelForCausalLM.from_pretrained(
-        adapter_info["merge_base"], dtype=dtype,
-        device_map="auto" if torch.cuda.is_available() else "cpu",
-        low_cpu_mem_usage=True, token=os.environ.get("HF_TOKEN"), use_kernels=False,
-    )
-    peft_model = PeftModel.from_pretrained(base, str(folder))
-    merged = peft_model.merge_and_unload(safe_merge=True)
-    merged.eval()
-    merged.config.use_cache = True
-    merged.save_pretrained(merged_dir, safe_serialization=True, max_shard_size="4GB")
-    tokenizer_source = folder if (folder / "tokenizer_config.json").is_file() else adapter_info["merge_base"]
-    tokenizer = AutoTokenizer.from_pretrained(tokenizer_source, token=os.environ.get("HF_TOKEN"))
-    tokenizer.save_pretrained(merged_dir)
+        dtype = torch.float16 if torch.cuda.is_available() else torch.float32
+        os.environ["USE_HUB_KERNELS"] = "0"
+        base = AutoModelForCausalLM.from_pretrained(
+            adapter_info["merge_base"], dtype=dtype,
+            device_map="auto" if torch.cuda.is_available() else "cpu",
+            low_cpu_mem_usage=True, token=os.environ.get("HF_TOKEN"), use_kernels=False,
+        )
+        peft_model = PeftModel.from_pretrained(base, str(folder))
+        merged = peft_model.merge_and_unload(safe_merge=True)
+        merged.eval()
+        merged.config.use_cache = True
+        merged.save_pretrained(merged_dir, safe_serialization=True, max_shard_size="4GB")
+        tokenizer_source = folder if (folder / "tokenizer_config.json").is_file() else adapter_info["merge_base"]
+        tokenizer = AutoTokenizer.from_pretrained(tokenizer_source, token=os.environ.get("HF_TOKEN"))
+        tokenizer.save_pretrained(merged_dir)
+        del merged, peft_model, base
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
     normalize_converter_tokenizer(merged_dir)
-    del merged, peft_model, base
-    if torch.cuda.is_available():
-        torch.cuda.empty_cache()
 
     converter_python = os.environ.get("GGUF_CONVERTER_PYTHON") or sys.executable
-    subprocess.run([converter_python, str(converter), str(merged_dir),
-                    "--outfile", str(f16_file), "--outtype", "f16"], check=True)
+    if not (resume and f16_file.is_file()):
+        subprocess.run([converter_python, str(converter), str(merged_dir),
+                        "--outfile", str(f16_file), "--outtype", "f16"], check=True)
     assert_gguf(f16_file)
-    subprocess.run([str(quantizer), str(f16_file), str(gguf_file), quant], check=True)
+    if not (resume and gguf_file.is_file()):
+        subprocess.run([str(quantizer), str(f16_file), str(gguf_file), quant], check=True)
     assert_gguf(gguf_file)
     prompt = "Xin chào, tôi muốn luyện tiếng Anh." if project == "denglish" else "Tôi muốn hỏi phòng cho hai người."
     subprocess.run([str(client), "-m", str(gguf_file), "-p", prompt,
@@ -183,10 +194,11 @@ if __name__ == "__main__":
     parser.add_argument("--output-root", type=Path, default=ROOT / "outputs" / "gguf")
     parser.add_argument("--quant", choices=QUANTS, default="Q4_K_M")
     parser.add_argument("--dry-run", action="store_true", help="Validate inputs and print build paths only")
+    parser.add_argument("--resume", action="store_true", help="Continue an interrupted build from an existing merged model")
     args = parser.parse_args()
     if args.project == "all" and args.adapter_dir:
         parser.error("--adapter-dir requires a single --project")
     projects = PROFILES if args.project == "all" else [args.project]
     for project_name in projects:
         build(project_name, args.adapter_dir, args.llama_cpp_dir, args.output_root,
-              args.quant, dry_run=args.dry_run)
+              args.quant, dry_run=args.dry_run, resume=args.resume)

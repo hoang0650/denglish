@@ -281,6 +281,10 @@ python build_and_push_gguf.py --project hotel-agent --adapter-dir outputs/hotel-
 python build_and_push_gguf.py --project hotel-agent --adapter-dir outputs/hotel-agent-demo --llama-cpp-dir ../llama.cpp
 ```
 
+Nếu quá trình bị ngắt sau khi đã ghi đủ `merged-hf` và/hoặc GGUF F16,
+chạy lại cùng lệnh với `--resume`; script kiểm tra kiến trúc và tiếp tục từ
+artifact đã có, sau đó vẫn chạy kiểm thử CPU và tính SHA-256.
+
 Chạy riêng từng model cũng được: `--project denglish` hoặc
 `--project hotel-agent`. Nếu adapter không nằm trong `outputs/<project>`, script
 tự tải adapter từ repo Hugging Face ghi trong `train.py` khi build; chế độ
