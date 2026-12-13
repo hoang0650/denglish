@@ -243,10 +243,18 @@ Chuẩn bị [llama.cpp](https://github.com/ggml-org/llama.cpp) trong thư mục
 
 ```bash
 git clone https://github.com/ggml-org/llama.cpp ../llama.cpp
-python -m pip install -r ../llama.cpp/requirements.txt
+python -m venv ../gguf-converter-venv
+../gguf-converter-venv/bin/python -m pip install -r ../llama.cpp/requirements/requirements-convert_hf_to_gguf.txt
+export GGUF_CONVERTER_PYTHON="$(realpath ../gguf-converter-venv/bin/python)"
 cmake -S ../llama.cpp -B ../llama.cpp/build -DGGML_CUDA=OFF
-cmake --build ../llama.cpp/build --config Release -j 8
+cmake --build ../llama.cpp/build --config Release -j 8 --target llama-cli llama-quantize
 ```
+
+Giữ môi trường Python dùng để ghép LoRA có PyTorch CUDA, PEFT và Transformers
+riêng với `gguf-converter-venv`. Gói converter của llama.cpp có thể cài phiên
+bản PyTorch CPU và Hugging Face khác; cài chung sẽ làm hỏng môi trường ghép.
+Trên Windows, dùng `..\gguf-converter-venv\Scripts\python.exe` cho biến
+`GGUF_CONVERTER_PYTHON`.
 
 Sau khi train xong và có adapter trong `outputs/denglish` và
 `outputs/hotel-agent-demo`, kiểm tra rồi build từng model:
@@ -267,7 +275,7 @@ khác, dùng `--quant Q5_K_M` hoặc `--quant Q8_0`; mặc định là `Q4_K_M`.
 
 Script kiểm tra `adapter_config.json`, loại LoRA, base model trong manifest,
 ghép bằng `merge_and_unload(safe_merge=True)`, xuất GGUF F16, lượng tử hóa và
-chạy thử 16 token bằng `llama-cli -cnv -st -ngl 0` trên **CPU**. Kết quả:
+chạy thử 16 token bằng `llama-cli -ngl 0` trên **CPU**. Kết quả:
 
 ```text
 outputs/gguf/denglish/Denglish-8B-Instruct-Q4_K_M.gguf

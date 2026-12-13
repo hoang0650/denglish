@@ -135,7 +135,8 @@ def build(project: str, adapter: str | None, llama_cpp: Path, output_root: Path,
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
 
-    subprocess.run([sys.executable, str(converter), str(merged_dir),
+    converter_python = os.environ.get("GGUF_CONVERTER_PYTHON") or sys.executable
+    subprocess.run([converter_python, str(converter), str(merged_dir),
                     "--outfile", str(f16_file), "--outtype", "f16"], check=True)
     assert_gguf(f16_file)
     subprocess.run([str(quantizer), str(f16_file), str(gguf_file), quant], check=True)
