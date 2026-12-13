@@ -95,6 +95,24 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def normalize_converter_tokenizer(merged_dir: Path) -> None:
+    """Keep the tokenizer.json while using a class understood by llama.cpp's venv.
+
+    Transformers 5 serializes fast tokenizers as TokenizersBackend. The
+    converter's supported Transformers 4 release cannot import that class.
+    PreTrainedTokenizerFast reads the same BPE tokenizer.json without adding
+    LlamaTokenizerFast's default special tokens beyond the model vocabulary.
+    """
+    config_path = merged_dir / "tokenizer_config.json"
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    if config.get("tokenizer_class") != "TokenizersBackend":
+        return
+    if not (merged_dir / "tokenizer.json").is_file():
+        raise FileNotFoundError("Fast tokenizer.json is required for GGUF conversion")
+    config["tokenizer_class"] = "PreTrainedTokenizerFast"
+    config_path.write_text(json.dumps(config, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
 def build(project: str, adapter: str | None, llama_cpp: Path, output_root: Path,
           quant: str, *, dry_run: bool = False) -> Path:
     folder = resolve_adapter(project, adapter, dry_run=dry_run)
@@ -131,6 +149,7 @@ def build(project: str, adapter: str | None, llama_cpp: Path, output_root: Path,
     tokenizer_source = folder if (folder / "tokenizer_config.json").is_file() else adapter_info["merge_base"]
     tokenizer = AutoTokenizer.from_pretrained(tokenizer_source, token=os.environ.get("HF_TOKEN"))
     tokenizer.save_pretrained(merged_dir)
+    normalize_converter_tokenizer(merged_dir)
     del merged, peft_model, base
     if torch.cuda.is_available():
         torch.cuda.empty_cache()

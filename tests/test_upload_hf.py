@@ -9,7 +9,7 @@ from pathlib import Path
 from upload_hf import upload, upload_files
 from model_cards import adapter_card
 from upload_gguf_hf import upload as upload_gguf
-from build_and_push_gguf import inspect_adapter
+from build_and_push_gguf import inspect_adapter, normalize_converter_tokenizer
 from model_cards import gguf_card
 from publish_hotel_demo_branch import prepare as prepare_hotel_demo_branch
 
@@ -113,6 +113,18 @@ class UploadFilesTest(unittest.TestCase):
             manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
             with self.assertRaises(ValueError):
                 inspect_adapter(folder, "denglish")
+
+    def test_gguf_converter_uses_existing_fast_tokenizer(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            (folder / "tokenizer.json").write_text("{}", encoding="utf-8")
+            config = folder / "tokenizer_config.json"
+            config.write_text(json.dumps({"tokenizer_class": "TokenizersBackend",
+                                          "eos_token": "<|eot_id|>"}), encoding="utf-8")
+            normalize_converter_tokenizer(folder)
+            data = json.loads(config.read_text(encoding="utf-8"))
+            self.assertEqual(data["tokenizer_class"], "PreTrainedTokenizerFast")
+            self.assertEqual(data["eos_token"], "<|eot_id|>")
 
     def test_gguf_card_lists_denglish_languages(self):
         card = gguf_card({
