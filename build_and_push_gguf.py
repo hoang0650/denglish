@@ -1,69 +1,171 @@
+"""Merge a Denglish/hotel-agent LoRA and build a CPU GGUF.
+
+Despite the legacy filename, this script does not upload to Hugging Face.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
 import os
 import subprocess
-from huggingface_hub import snapshot_download, HfApi
+import sys
+from pathlib import Path
 
-def run_command(command):
-    print(f"\n[Denglish-AI] Đang chạy lệnh: {command}")
-    subprocess.run(command, shell=True, check=True)
+from train import PROFILES, ROOT
 
-def main():
-    repo_id = "phgrouptechs/Denglish-8B-Instruct"
-    
-    # ĐỔI ĐƯỜNG DẪN LƯU GGUF SANG Ổ /tmp ĐỂ KHÔNG BỊ FULL Ổ MẠNG
-    gguf_f16_path = "/tmp/Denglish-8B-Instruct-F16.gguf"
-    gguf_q4_path = "/tmp/Denglish-8B-Instruct-Q4_K_M.gguf"
-    repo_filename = "Denglish-8B-Instruct-Q4_K_M.gguf" # Tên hiển thị trên web Hugging Face
-    
-    print("\n--- BƯỚC 1: Tải Model từ Hugging Face ---")
-    model_path = snapshot_download(repo_id=repo_id)
-    print(f"Model đã tải xong tại: {model_path}")
-    
-    print("\n--- BƯỚC 2: Cài đặt & Biên dịch llama.cpp bằng CMake ---")
-    if not os.path.exists("llama.cpp"):
-        run_command("git clone https://github.com/ggerganov/llama.cpp")
-    
-    # FIX LỖI: Cập nhật bắt buộc các thư viện xử lý token cho Llama 3
-    print("\n[Denglish-AI] Cập nhật thư viện để fix lỗi TokenizersBackend và BpeVocab...")
-    run_command("pip install --upgrade transformers tokenizers tiktoken sentencepiece")
-    
-    if not os.path.exists("llama.cpp/build"):
-        run_command("cd llama.cpp && pip install -r requirements.txt && cmake -B build && cmake --build build --config Release")
-    else:
-        print("Đã biên dịch llama.cpp xong, bỏ qua bước build.")
+NAMES = {"denglish": "Denglish-8B-Instruct", "hotel-agent": "hotel-agent-8B"}
+QUANTS = ("Q4_K_M", "Q5_K_M", "Q8_0")
 
-    print("\n--- BƯỚC 3: Chuyển đổi sang GGUF (F16) ---")
-    if not os.path.exists(gguf_f16_path):
-        run_command(f"python llama.cpp/convert_hf_to_gguf.py {model_path} --outfile {gguf_f16_path} --outtype f16")
-    else:
-        print(f"File {gguf_f16_path} đã tồn tại.")
 
-    print("\n--- BƯỚC 4: Lượng tử hóa xuống Q4_K_M ---")
-    if not os.path.exists(gguf_q4_path):
-        quantize_cmd = "./llama.cpp/build/bin/llama-quantize"
-        if not os.path.exists(quantize_cmd):
-            quantize_cmd = "./llama.cpp/build/llama-quantize"
-            
-        run_command(f"{quantize_cmd} {gguf_f16_path} {gguf_q4_path} q4_k_m")
-    else:
-        print(f"File {gguf_q4_path} đã tồn tại.")
+def full_precision_base(training_base: str) -> str:
+    """Use the same upstream weights without the bitsandbytes wrapper."""
+    if not training_base or any(tag in training_base.lower() for tag in ("gptq", "awq", "gguf")):
+        raise ValueError(f"Unsupported quantized base for LoRA merge: {training_base}")
+    if training_base.lower().endswith("-bnb-4bit"):
+        return training_base[:-len("-bnb-4bit")]
+    return training_base
 
-    print("\n--- BƯỚC 5: Đẩy file GGUF lên Hugging Face ---")
-    api = HfApi()
-    
-    api.upload_file(
-        path_or_fileobj=gguf_q4_path,
-        path_in_repo=repo_filename,
-        repo_id=repo_id,
-        repo_type="model",
-        commit_message="Add Q4_K_M GGUF model for CPU inference"
+
+def inspect_adapter(folder: Path, project: str) -> dict:
+    config_file = folder / "adapter_config.json"
+    if not config_file.is_file() or not any((folder / name).is_file() for name in
+                                             ("adapter_model.safetensors", "adapter_model.bin")):
+        raise FileNotFoundError(f"Expected a complete LoRA adapter at {folder}")
+    config = json.loads(config_file.read_text(encoding="utf-8"))
+    if str(config.get("peft_type", "")).upper() != "LORA":
+        raise ValueError("Only LoRA adapters can be merged by this script")
+    manifest_file = folder / "training_manifest.json"
+    manifest = json.loads(manifest_file.read_text(encoding="utf-8")) if manifest_file.is_file() else {}
+    if manifest and (manifest.get("project") != project or manifest.get("adapter_only") is not True):
+        raise ValueError("Training manifest does not match requested project/adapter")
+    adapter_base = str(config.get("base_model_name_or_path") or "")
+    training_base = str(manifest.get("base_model") or adapter_base)
+    if adapter_base and full_precision_base(adapter_base).lower() != full_precision_base(training_base).lower():
+        raise ValueError("Adapter config and training manifest disagree on the base model")
+    if not training_base:
+        raise ValueError("Adapter does not record its training base model")
+    return {"training_base": training_base, "merge_base": full_precision_base(training_base)}
+
+
+def resolve_adapter(project: str, override: str | None, *, dry_run: bool) -> Path:
+    local = Path(override) if override else ROOT / "outputs" / project
+    if local.is_dir():
+        return local.resolve()
+    if override and ("/" not in override or Path(override).is_absolute()):
+        raise FileNotFoundError(f"Adapter folder missing: {override}")
+    repo = override or PROFILES[project]["hub"]
+    if dry_run:
+        raise FileNotFoundError(f"Adapter not cached at {local}; download {repo} first or pass --adapter-dir")
+    from huggingface_hub import snapshot_download
+
+    return Path(snapshot_download(
+        repo_id=repo, token=os.environ.get("HF_TOKEN"),
+        allow_patterns=["adapter_config.json", "adapter_model.safetensors", "adapter_model.bin",
+                        "training_manifest.json", "tokenizer*", "special_tokens_map.json",
+                        "generation_config.json"],
+    ))
+
+
+def llama_tools(folder: Path) -> tuple[Path, Path, Path]:
+    converter = folder / "convert_hf_to_gguf.py"
+    quantizers = [folder / "build/bin/llama-quantize", folder / "build/bin/llama-quantize.exe",
+                  folder / "build/bin/Release/llama-quantize.exe", folder / "build/Release/llama-quantize.exe"]
+    clients = [folder / "build/bin/llama-cli", folder / "build/bin/llama-cli.exe",
+               folder / "build/bin/Release/llama-cli.exe", folder / "build/Release/llama-cli.exe"]
+    quantizer = next((path for path in quantizers if path.is_file()), None)
+    client = next((path for path in clients if path.is_file()), None)
+    if not converter.is_file() or quantizer is None or client is None:
+        raise FileNotFoundError("llama.cpp needs convert_hf_to_gguf.py, llama-quantize and llama-cli; build it first")
+    return converter, quantizer, client
+
+
+def assert_gguf(path: Path) -> None:
+    if not path.is_file() or path.stat().st_size < 1024:
+        raise RuntimeError(f"GGUF file missing or too small: {path}")
+    with path.open("rb") as stream:
+        if stream.read(4) != b"GGUF":
+            raise RuntimeError(f"Invalid GGUF header: {path}")
+
+
+def sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(4 * 1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def build(project: str, adapter: str | None, llama_cpp: Path, output_root: Path,
+          quant: str, *, dry_run: bool = False) -> Path:
+    folder = resolve_adapter(project, adapter, dry_run=dry_run)
+    adapter_info = inspect_adapter(folder, project)
+    converter, quantizer, client = llama_tools(llama_cpp)
+    target = output_root / project
+    merged_dir = target / "merged-hf"
+    f16_file = target / f"{NAMES[project]}-F16.gguf"
+    gguf_file = target / f"{NAMES[project]}-{quant}.gguf"
+    if target.exists() and any(target.iterdir()):
+        raise FileExistsError(f"Output is not empty; choose a new --output-root: {target}")
+    print(f"{project}: {folder} + {adapter_info['merge_base']} -> {gguf_file}")
+    if dry_run:
+        return gguf_file
+
+    import torch
+    from peft import PeftModel
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+
+    target.mkdir(parents=True)
+    dtype = torch.float16 if torch.cuda.is_available() else torch.float32
+    base = AutoModelForCausalLM.from_pretrained(
+        adapter_info["merge_base"], dtype=dtype,
+        device_map="auto" if torch.cuda.is_available() else "cpu",
+        low_cpu_mem_usage=True, token=os.environ.get("HF_TOKEN"),
     )
-    
-    print("\n🎉 HOÀN TẤT! Đã đẩy file 4-bit lên Hugging Face.")
-    
-    # Dọn dẹp file 16GB trung gian để tránh nặng máy
-    if os.path.exists(gguf_f16_path):
-        os.remove(gguf_f16_path)
-        print("Đã dọn dẹp file tạm F16.")
+    peft_model = PeftModel.from_pretrained(base, str(folder))
+    merged = peft_model.merge_and_unload(safe_merge=True)
+    merged.eval()
+    merged.config.use_cache = True
+    merged.save_pretrained(merged_dir, safe_serialization=True, max_shard_size="4GB")
+    tokenizer_source = folder if (folder / "tokenizer_config.json").is_file() else adapter_info["merge_base"]
+    tokenizer = AutoTokenizer.from_pretrained(tokenizer_source, token=os.environ.get("HF_TOKEN"))
+    tokenizer.save_pretrained(merged_dir)
+    del merged, peft_model, base
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+
+    subprocess.run([sys.executable, str(converter), str(merged_dir),
+                    "--outfile", str(f16_file), "--outtype", "f16"], check=True)
+    assert_gguf(f16_file)
+    subprocess.run([str(quantizer), str(f16_file), str(gguf_file), quant], check=True)
+    assert_gguf(gguf_file)
+    prompt = "Xin chào, tôi muốn luyện tiếng Anh." if project == "denglish" else "Tôi muốn hỏi phòng cho hai người."
+    subprocess.run([str(client), "-m", str(gguf_file), "-p", prompt,
+                    "-cnv", "-st", "-n", "16", "-ngl", "0", "-t", "4"],
+                   check=True, timeout=600)
+    (target / "gguf_build_manifest.json").write_text(json.dumps({
+        "project": project, "adapter": str(folder), "training_base": adapter_info["training_base"],
+        "merge_base": adapter_info["merge_base"], "quantization": quant,
+        "gguf_file": gguf_file.name, "sha256": sha256(gguf_file),
+        "cpu_smoke_test": "passed", "llama_cpp": str(llama_cpp.resolve()),
+    }, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"CPU GGUF ready: {gguf_file}")
+    return gguf_file
+
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--project", choices=[*PROFILES, "all"], required=True)
+    parser.add_argument("--adapter-dir", help="Local adapter path or Hugging Face repo; only for one project")
+    parser.add_argument("--llama-cpp-dir", type=Path, required=True)
+    parser.add_argument("--output-root", type=Path, default=ROOT / "outputs" / "gguf")
+    parser.add_argument("--quant", choices=QUANTS, default="Q4_K_M")
+    parser.add_argument("--dry-run", action="store_true", help="Validate inputs and print build paths only")
+    args = parser.parse_args()
+    if args.project == "all" and args.adapter_dir:
+        parser.error("--adapter-dir requires a single --project")
+    projects = PROFILES if args.project == "all" else [args.project]
+    for project_name in projects:
+        build(project_name, args.adapter_dir, args.llama_cpp_dir, args.output_root,
+              args.quant, dry_run=args.dry_run)
