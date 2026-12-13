@@ -213,9 +213,24 @@ python upload_hf.py --project hotel-agent --demo
 python upload_hf.py --project hotel-agent --demo --confirm-upload
 ```
 
-Lệnh này từ chối `--public`, kiểm tra `demo_only` và tạo model card ghi rõ
-DEMO/SANDBOX. Repo `phgrouptechs/hotel-agent` vẫn dành cho dữ liệu thật đã
-được duyệt; không chép artifact demo vào đó. Với Denglish đã có trên Hub, có
+Để người xem tìm thấy bản DEMO ngay trong repo `phgrouptechs/hotel-agent`, có
+thể đưa **cùng adapter Qwen3-8B mô phỏng** lên revision
+`demo-qwen3-8b-20261214`. Revision này công khai và tách khỏi `main` đang là
+model Llama 3; chỉ dùng khi dữ liệu mô phỏng đã được kiểm tra để công bố.
+Lệnh tạo branch mới và không ghi đè branch đã tồn tại:
+
+```bash
+python publish_hotel_demo_branch.py
+python publish_hotel_demo_branch.py --confirm-upload
+```
+
+Khi tải bản DEMO phải chỉ rõ `revision="demo-qwen3-8b-20261214"` và dùng
+base `Qwen/Qwen3-8B`. Không tải adapter Qwen với model Llama từ `main`.
+
+Lệnh `upload_hf.py --demo` từ chối `--public`, kiểm tra `demo_only` và tạo
+model card ghi rõ DEMO/SANDBOX. Branch `main` của
+`phgrouptechs/hotel-agent` vẫn dành cho model hiện hành; chỉ branch DEMO
+riêng chứa adapter mô phỏng. Với Denglish đã có trên Hub, có
 thể cập nhật riêng model card từ manifest và adapter hiện hành bằng
 `python upload_hf.py --project denglish --card-only --confirm-upload --public`.
 

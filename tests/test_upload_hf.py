@@ -11,6 +11,7 @@ from model_cards import adapter_card
 from upload_gguf_hf import upload as upload_gguf
 from build_and_push_gguf import inspect_adapter
 from model_cards import gguf_card
+from publish_hotel_demo_branch import prepare as prepare_hotel_demo_branch
 
 
 class UploadFilesTest(unittest.TestCase):
@@ -44,6 +45,24 @@ class UploadFilesTest(unittest.TestCase):
             self.assertIn("DEMO/SANDBOX", card)
             self.assertIn("133", card)
             self.assertIn("does not directly see images or hear audio", card)
+
+    def test_hotel_demo_branch_accepts_only_matching_qwen_adapter(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            config = {"base_model_name_or_path": "Qwen/Qwen3-8B"}
+            (folder / "adapter_config.json").write_text(json.dumps(config), encoding="utf-8")
+            (folder / "adapter_model.safetensors").write_bytes(b"adapter")
+            manifest = {"project": "hotel-agent", "demo_only": True,
+                        "base_model": "Qwen/Qwen3-8B", "train_examples": 10}
+            (folder / "training_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            files, card = prepare_hotel_demo_branch(folder)
+            self.assertIn("adapter_model.safetensors", files)
+            self.assertIn("public, isolated demo branch", card)
+            self.assertIn("revision=\"demo-qwen3-8b-20261214\"", card)
+            manifest["demo_only"] = False
+            (folder / "training_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                prepare_hotel_demo_branch(folder)
 
     def test_legacy_denglish_manifest_without_demo_flag_can_update_card(self):
         with tempfile.TemporaryDirectory() as temp:
