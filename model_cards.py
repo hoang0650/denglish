@@ -25,15 +25,28 @@ tags: [lora, hotel-agent, demo, sandbox, synthetic-data]
 
 # Hotel agent — DEMO/SANDBOX LoRA adapter
 
-**This model was trained only on synthetic conversations. It is a private pipeline demo, not the production hotel-agent or a validated booking assistant.**
+**DEMO/SANDBOX: trained only on synthetic conversations. This is not the production hotel-agent or a validated booking assistant.**
 
-- Base model: `{base}`. Artifact: LoRA adapter; load the base separately.
+- Base model: `{base}` (8B parameters). Artifact: PEFT LoRA adapter, not standalone weights. Load the matching base separately.
+- Current training script uses 4-bit NF4 QLoRA, LoRA rank 16, alpha 32, dropout 0.05, all linear layers, 2 epochs and maximum sequence length 2048. These are pipeline settings; use `training_manifest.json` and the adapter config to identify the uploaded artifact.
 - Training split: {train} synthetic conversations; evaluation split: {evaluation} synthetic conversations. These counts and training loss do not establish real-world accuracy.
 - Inputs: text, or text produced by separate reviewed OCR/STT components. This adapter does not directly see images or hear audio and does not synthesize speech.
 - Tools: the model can propose tool calls. The application must authenticate the hotel/customer, validate parameters, execute tools and return results before the model answers. It has no direct booking, payment or messaging access.
 - Do not treat generated availability, prices, reservations, identity checks, payments or customer messages as real. Human review and integration tests are required before any customer use.
 
-See `training_manifest.json` for the recorded training configuration. No private customer conversations are included in this upload.
+## Load the DEMO adapter
+
+```python
+from transformers import AutoModelForCausalLM, AutoTokenizer
+from peft import PeftModel
+
+base_id = "{base}"
+tokenizer = AutoTokenizer.from_pretrained(base_id)
+base_model = AutoModelForCausalLM.from_pretrained(base_id, device_map="auto")
+model = PeftModel.from_pretrained(base_model, "phgrouptechs/hotel-agent", revision="demo-qwen3-8b-20261214")
+```
+
+Use Qwen's chat template and send verified tool results back as separate messages. A sample prompt such as "Tôi cần phòng cho hai người" should lead to a clarifying question or a proposed availability lookup, never an invented booking. See `training_manifest.json` for recorded data counts. No private customer conversations are included in this upload.
 """
     if project == "denglish":
         return f"""---
@@ -48,6 +61,12 @@ tags: [lora, language-tutor, text-generation]
 # Denglish — language tutor LoRA adapter
 
 This repository contains an adapter trained for Vietnamese explanations of English and German learning tasks. It is **not** a standalone 8B checkpoint: load `{base}` and then apply this LoRA with PEFT. Base model access and the [Meta Llama 3 license](https://llama.meta.com/llama3/license/) apply.
+
+## Artifact and training information
+
+- Base architecture: Llama 3, 8B parameters. Artifact: PEFT LoRA adapter.
+- Training split recorded for this upload: {train}; evaluation split: {evaluation}. Counts alone do not measure tutoring accuracy.
+- The current training script uses 4-bit NF4 QLoRA, LoRA rank 16, alpha 32, dropout 0.05, all linear layers, 2 epochs and maximum sequence length 2048. Earlier adapters may use different settings; inspect their `adapter_config.json` and `training_manifest.json` before attributing those settings to a particular upload.
 
 ## Scope and limits
 
@@ -66,6 +85,8 @@ model = PeftModel.from_pretrained(base, "phgrouptechs/Denglish-8B-Instruct")
 ```
 
 Use the base tokenizer chat template. See `training_manifest.json` for the artifact's recorded base and splits. The associated GGUF build, if published, is a separate artifact.
+
+Example text prompt: `Sửa câu tiếng Anh và giải thích bằng tiếng Việt: She go to school yesterday.` Review the correction before using it for formal assessment. For an image or voice message, run a separate OCR or speech recognition component and pass its checked transcript as text. The separate pronunciation assessor requires original audio and verified labels.
 """
     raise ValueError(f"No reviewed public adapter card for {project}")
 

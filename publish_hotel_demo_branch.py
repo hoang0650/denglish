@@ -29,22 +29,22 @@ def prepare(folder: Path) -> tuple[list[str], str]:
     files = upload_files(folder)
     if not set(files) <= ADAPTER_FILES:
         raise ValueError("Unexpected upload files")
-    card = adapter_card("hotel-agent", manifest, folder, demo=True)
-    card = card.replace(
-        "It is a private pipeline demo, not the production hotel-agent",
-        "It is a public, isolated demo branch, not the production hotel-agent",
-    ).replace(
-        "No private customer conversations are included in this upload.",
-        "No private customer conversations are included in this upload. "
-        "The main revision contains a separate Llama 3 model; load this Qwen adapter "
-        f"with `revision=\"{REVISION}\"` and `Qwen/Qwen3-8B` only.",
+    card = adapter_card("hotel-agent", manifest, folder, demo=True).replace(
+        "This is not the production hotel-agent",
+        "This public, isolated branch is not the production hotel-agent",
     )
+    card += ("\nThe `main` revision contains a separate Llama 3 model. "
+             f"Always select `revision=\"{REVISION}\"` with `Qwen/Qwen3-8B` ")
+    card += "for this adapter. Do not combine files from the two revisions.\n"
     return files, card
 
 
-def publish(folder: Path, *, confirm: bool = False) -> None:
+def publish(folder: Path, *, confirm: bool = False, card_only: bool = False) -> None:
     files, card = prepare(folder)
     if not confirm:
+        if card_only:
+            print(f"Dry run: update README.md only on {REPO}@{REVISION}; main stays unchanged")
+            return
         print(f"Dry run: create {REPO}@{REVISION}, replacing inherited files "
               f"on that new branch with {files + ['README.md']}; main stays unchanged")
         return
@@ -55,7 +55,17 @@ def publish(folder: Path, *, confirm: bool = False) -> None:
 
     api = HfApi(token=token)
     branches = api.list_repo_refs(REPO, repo_type="model").branches
-    if any(branch.name == REVISION for branch in branches):
+    exists = any(branch.name == REVISION for branch in branches)
+    if card_only:
+        if not exists:
+            raise FileNotFoundError(f"DEMO branch missing: {REPO}@{REVISION}")
+        api.create_commit(repo_id=REPO, repo_type="model", revision=REVISION,
+                          operations=[CommitOperationAdd(path_in_repo="README.md",
+                                                         path_or_fileobj=card.encode("utf-8"))],
+                          commit_message="Document synthetic hotel demo adapter")
+        print(f"Updated card https://huggingface.co/{REPO}/tree/{REVISION}")
+        return
+    if exists:
         raise FileExistsError(f"Branch already exists; review it before retrying: {REPO}@{REVISION}")
     api.create_branch(REPO, branch=REVISION, repo_type="model", revision="main")
     inherited = api.list_repo_files(REPO, repo_type="model", revision=REVISION)
@@ -75,5 +85,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--folder", type=Path, default=Path(__file__).resolve().parent / "outputs/hotel-agent-demo")
     parser.add_argument("--confirm-upload", action="store_true")
+    parser.add_argument("--card-only", action="store_true", help="Update only the existing DEMO branch README")
     args = parser.parse_args()
-    publish(args.folder, confirm=args.confirm_upload)
+    publish(args.folder, confirm=args.confirm_upload, card_only=args.card_only)

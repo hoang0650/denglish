@@ -45,6 +45,8 @@ class UploadFilesTest(unittest.TestCase):
             self.assertIn("DEMO/SANDBOX", card)
             self.assertIn("133", card)
             self.assertIn("does not directly see images or hear audio", card)
+            self.assertIn("rank 16", card)
+            self.assertIn("revision=\"demo-qwen3-8b-20261214\"", card)
 
     def test_hotel_demo_branch_accepts_only_matching_qwen_adapter(self):
         with tempfile.TemporaryDirectory() as temp:

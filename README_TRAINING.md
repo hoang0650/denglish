@@ -206,33 +206,41 @@ Trên pod, có thể chạy cả ba bước bằng `bash run_demo_hotel.sh`.
 
 Kiểm tra `outputs/hotel-agent-demo/training_manifest.json` có
 `"demo_only": true`, rồi đánh giá thủ công bằng tình huống mới trước khi dùng.
-Chỉ tải adapter demo vào repo riêng tư `phgrouptechs/hotel-agent-demo`:
+Có thể giữ bản thử nghiệm riêng tư ở `phgrouptechs/hotel-agent-demo`:
 
 ```bash
 python upload_hf.py --project hotel-agent --demo
 python upload_hf.py --project hotel-agent --demo --confirm-upload
 ```
 
-Để người xem tìm thấy bản DEMO ngay trong repo `phgrouptechs/hotel-agent`, có
-thể đưa **cùng adapter Qwen3-8B mô phỏng** lên revision
-`demo-qwen3-8b-20261214`. Revision này công khai và tách khỏi `main` đang là
-model Llama 3; chỉ dùng khi dữ liệu mô phỏng đã được kiểm tra để công bố.
-Lệnh tạo branch mới và không ghi đè branch đã tồn tại:
+Adapter Qwen3-8B mô phỏng cũng đã được tải lên revision công khai
+[`demo-qwen3-8b-20261214`](https://huggingface.co/phgrouptechs/hotel-agent/tree/demo-qwen3-8b-20261214)
+ngay trong `phgrouptechs/hotel-agent`. `main` vẫn chứa model Llama 3 hiện hành.
+Lệnh đầu chỉ dành cho việc tạo một branch mới. Sau khi branch đã có, cập nhật
+**chỉ model card** bằng `--card-only`:
 
 ```bash
 python publish_hotel_demo_branch.py
 python publish_hotel_demo_branch.py --confirm-upload
+python publish_hotel_demo_branch.py --card-only
+python publish_hotel_demo_branch.py --card-only --confirm-upload
 ```
 
 Khi tải bản DEMO phải chỉ rõ `revision="demo-qwen3-8b-20261214"` và dùng
-base `Qwen/Qwen3-8B`. Không tải adapter Qwen với model Llama từ `main`.
+base `Qwen/Qwen3-8B`. Ví dụ Python đầy đủ nằm trên model card của branch.
+Không tải adapter Qwen với model Llama từ `main`.
 
 Lệnh `upload_hf.py --demo` từ chối `--public`, kiểm tra `demo_only` và tạo
-model card ghi rõ DEMO/SANDBOX. Branch `main` của
+model card ghi rõ DEMO/SANDBOX, base 8B, tham số QLoRA trong pipeline,
+số mẫu theo manifest, cách nạp model, các giới hạn OCR/STT/TTS và tool.
+Branch `main` của
 `phgrouptechs/hotel-agent` vẫn dành cho model hiện hành; chỉ branch DEMO
 riêng chứa adapter mô phỏng. Với Denglish đã có trên Hub, có
 thể cập nhật riêng model card từ manifest và adapter hiện hành bằng
 `python upload_hf.py --project denglish --card-only --confirm-upload --public`.
+Model card Denglish nêu rõ adapter PEFT, base Llama 3 8B, số mẫu theo manifest,
+cách nạp và ví dụ sửa câu. Phần tham số train hiện tại là cấu hình script, không
+được coi là số đo chất lượng hoặc khẳng định cho các bản train cũ.
 
 Ở runtime, kênh Facebook/Zalo/Telegram nhận media qua webhook và kiểm tra quyền
 truy cập. Bộ OCR phù hợp với loại ảnh xử lý ảnh; PhoWhisper hoặc STT phù hợp
@@ -294,7 +302,8 @@ khác, dùng `--quant Q5_K_M` hoặc `--quant Q8_0`; mặc định là `Q4_K_M`.
 
 Script kiểm tra `adapter_config.json`, loại LoRA, base model trong manifest,
 ghép bằng `merge_and_unload(safe_merge=True)`, xuất GGUF F16, lượng tử hóa và
-chạy thử 16 token bằng `llama-cli -ngl 0` trên **CPU**. Kết quả:
+chạy thử 16 token bằng `llama-cli -ngl 0 -no-cnv -st` trên **CPU** ở chế độ một
+lượt, tránh để chương trình chờ nhập tiếp. Kết quả:
 
 ```text
 outputs/gguf/denglish/Denglish-8B-Instruct-Q4_K_M.gguf

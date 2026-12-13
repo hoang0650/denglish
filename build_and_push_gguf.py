@@ -173,8 +173,8 @@ def build(project: str, adapter: str | None, llama_cpp: Path, output_root: Path,
     assert_gguf(gguf_file)
     prompt = "Xin chào, tôi muốn luyện tiếng Anh." if project == "denglish" else "Tôi muốn hỏi phòng cho hai người."
     subprocess.run([str(client), "-m", str(gguf_file), "-p", prompt,
-                    "-n", "16", "-ngl", "0", "-t", "4"],
-                   check=True, timeout=600)
+                    "-n", "16", "-ngl", "0", "-t", "4", "-no-cnv", "-st"],
+                   stdin=subprocess.DEVNULL, check=True, timeout=600)
     (target / "gguf_build_manifest.json").write_text(json.dumps({
         "project": project, "adapter": str(folder), "training_base": adapter_info["training_base"],
         "merge_base": adapter_info["merge_base"], "quantization": quant,
