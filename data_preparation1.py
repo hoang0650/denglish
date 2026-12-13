@@ -183,12 +183,13 @@ def normalize(row, number):
 
 
 def prepare_datasets(approved_jsonl, output=None, eval_percent=10):
-    from datasets import Dataset, DatasetDict
     if not 1 <= eval_percent <= 50:
         raise ValueError("eval_percent must be between 1 and 50")
     source = Path(approved_jsonl)
     if not source.is_file():
         raise FileNotFoundError(f"Reviewed export missing: {source}")
+    from datasets import Dataset, DatasetDict
+
     groups, seen = {}, set()
     for number, line in enumerate(source.read_text(encoding="utf-8").splitlines(), 1):
         if line.strip():

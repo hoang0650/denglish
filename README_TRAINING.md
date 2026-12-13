@@ -168,12 +168,18 @@ thủ công. Mẫu xác nhận cọc phải có kết quả
 audio riêng tư hoặc tin nhắn chưa được phép vào tập.
 
 ```bash
+test -f /data/reviewed_hotel.jsonl  # thay đường dẫn này bằng file thật đã duyệt
 python data_preparation1.py --approved-jsonl /data/reviewed_hotel.jsonl
 python train.py --project hotel-agent
 python upload_hf.py --project hotel-agent              # dry run
 # Nếu repo đích công khai và đã kiểm tra quyền dữ liệu:
 python upload_hf.py --project hotel-agent --confirm-upload --public
 ```
+
+`/data/reviewed_hotel.jsonl` chỉ là đường dẫn ví dụ, không được repo tạo sẵn.
+`data_preparation1.py` bắt buộc nhận `--approved-jsonl`; nếu chưa có hội thoại
+đã được cho phép dùng để train và đã ẩn danh, hãy chuẩn bị/rà duyệt file trước.
+Không dùng dữ liệu hội thoại hoặc kết quả đặt phòng chưa xác minh để thay thế.
 
 Adapter ở `outputs/hotel-agent`, base mặc định `Qwen/Qwen3-8B`. Cần ít nhất
 100 mẫu train và 10 mẫu eval sau khi tách theo cuộc trò chuyện. Hotel agent chỉ
