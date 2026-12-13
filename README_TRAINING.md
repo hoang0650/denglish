@@ -64,12 +64,22 @@ pháp, không suy ra điểm phát âm từ transcript.
 
 ```bash
 python data_preparation.py
-# Hoặc thêm dữ liệu đã duyệt:
-python data_preparation.py --approved-jsonl /data/reviewed_tutor.jsonl
 python train.py --project denglish
 python upload_hf.py --project denglish                 # dry run
 python upload_hf.py --project denglish --confirm-upload
 ```
+
+Lệnh đầu tiên dùng dữ liệu sẵn có trong `vn_mix_data.json`; **không cần** file
+`/data/reviewed_tutor.jsonl`. Nếu bạn đã tạo và đưa một JSONL đã duyệt lên pod,
+kiểm tra đường dẫn thực rồi chạy lại bước chuẩn bị dữ liệu **trước khi train**:
+
+```bash
+test -f /data/reviewed_tutor.jsonl
+python data_preparation.py --approved-jsonl /data/reviewed_tutor.jsonl
+```
+
+`/data/reviewed_tutor.jsonl` chỉ là đường dẫn ví dụ. Nếu lệnh `test -f` thất
+bại, bỏ qua khối lệnh tùy chọn này và train bằng tập vừa tạo ở bước đầu.
 
 Adapter được lưu ở `outputs/denglish`. Base model mặc định trong `train.py` là
 `unsloth/llama-3-8b-Instruct-bnb-4bit`. Trước khi train, code yêu cầu tối thiểu
