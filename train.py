@@ -6,7 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 PROFILES = {
-    "denglish": {"base": "unsloth/llama-3-8b-Instruct-bnb-4bit", "hub": "phgrouptechs/Denglish-8B-Instruct"},
+    "denglish": {"base": "unsloth/llama-3-8b-Instruct", "hub": "phgrouptechs/Denglish-8B-Instruct"},
     "hotel-agent": {"base": "Qwen/Qwen3-8B", "hub": "phgrouptechs/hotel-agent"},
 }
 
@@ -29,6 +29,12 @@ def train(project, base_model=None, dataset_path=None, output_dir=None, max_step
     if "train" not in data or "eval" not in data or len(data["train"]) < 100 or len(data["eval"]) < 10:
         raise ValueError("Need at least 100 reviewed train and 10 eval examples before training")
     model_id = base_model or profile["base"]
+    if "bnb-4bit" in model_id.lower():
+        raise ValueError(
+            "Use a full-precision base checkpoint for training; the current "
+            "Transformers loader can mistake saved 4-bit tensors for mismatched "
+            "weights. This script quantizes the base to 4-bit while loading."
+        )
     tokenizer = AutoTokenizer.from_pretrained(model_id)
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
@@ -45,7 +51,7 @@ def train(project, base_model=None, dataset_path=None, output_dir=None, max_step
             raise ValueError("Base model chat template cannot render hotel-agent tool calls") from exc
         if not rendered or "_fetch_available_rooms" not in rendered:
             raise ValueError("Base model chat template did not include hotel-agent tools")
-    quantization = None if "bnb-4bit" in model_id else BitsAndBytesConfig(
+    quantization = BitsAndBytesConfig(
         load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_use_double_quant=True,
         bnb_4bit_compute_dtype=torch.bfloat16)
     model = AutoModelForCausalLM.from_pretrained(

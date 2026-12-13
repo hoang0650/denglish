@@ -82,7 +82,13 @@ python data_preparation.py --approved-jsonl /data/reviewed_tutor.jsonl
 bại, bỏ qua khối lệnh tùy chọn này và train bằng tập vừa tạo ở bước đầu.
 
 Adapter được lưu ở `outputs/denglish`. Base model mặc định trong `train.py` là
-`unsloth/llama-3-8b-Instruct-bnb-4bit`. Trước khi train, code yêu cầu tối thiểu
+`unsloth/llama-3-8b-Instruct` (trọng số gốc); script lượng tử hóa 4-bit khi nạp
+để train QLoRA. Không truyền bản `-bnb-4bit` qua `--base-model`: với phiên bản
+Transformers mới, bản đã lượng tử hóa sẵn có thể báo `MISMATCH` hàng loạt ở các
+lớp linear. Không dùng `ignore_mismatched_sizes=True`, vì như vậy các trọng số
+đó sẽ bị khởi tạo lại. Trên pod đã clone repo, chạy `git pull` rồi chạy lại
+`python train.py --project denglish`; tập dữ liệu đã chuẩn bị không cần tạo lại.
+Trước khi train, code yêu cầu tối thiểu
 100 mẫu train và 10 mẫu eval. `voice_assistant.py` nạp adapter này khi chạy luồng
 gia sư cục bộ; worker AI Markets hiện **không** triển khai luồng gia sư đó.
 
