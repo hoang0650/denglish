@@ -188,6 +188,24 @@ trả kết quả; fine-tune không thay thế các tool gọi API đó. Tập m
 `datasets` có hỗ trợ kiểu JSON hỗn hợp cho `tool_calls`; nếu còn tập cũ trong
 `processed_dataset/hotel-agent`, chạy lại `data_preparation1.py` trước khi train.
 
+### Chạy thử bằng hội thoại mô phỏng (DEMO/SANDBOX)
+
+Chỉ dùng khi người phụ trách đã chọn thử pipeline bằng dữ liệu mô phỏng. Script
+tạo 192 hội thoại không chứa khách thật, giá thật, phòng trống thật, kết quả cọc
+hay booking thật. Adapter được lưu riêng và không được upload vào repo model
+chính. Tập này chỉ kiểm tra pipeline; không chứng minh chất lượng tư vấn thực tế.
+
+```bash
+python generate_demo_hotel_data.py
+python data_preparation1.py --approved-jsonl processed_dataset/hotel-demo.jsonl \
+  --output processed_dataset/hotel-agent-demo
+python train.py --project hotel-agent --demo
+```
+
+Kiểm tra `outputs/hotel-agent-demo/training_manifest.json` có
+`"demo_only": true`, rồi đánh giá thủ công bằng tình huống mới trước khi dùng.
+`upload_hf.py` từ chối adapter demo dù có `--confirm-upload`.
+
 Ở runtime, kênh Facebook/Zalo/Telegram nhận media qua webhook và kiểm tra quyền
 truy cập. Bộ OCR phù hợp với loại ảnh xử lý ảnh; PhoWhisper hoặc STT phù hợp
 xử lý voice. Sau đó hệ thống mới

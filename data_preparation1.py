@@ -176,6 +176,8 @@ def normalize(row, number):
     if BOOKING_CONFIRMATION.search(final_text) and not booking_created:
         raise ValueError(f"line {number}: booking confirmation needs verified booking creation tool result")
     system = SYSTEM + f" Kênh: {channel}."
+    if row.get("synthetic_demo") is True:
+        system = "DEMO/SANDBOX: hội thoại mô phỏng, không có giao dịch thật. " + system
     if reply_mode == "voice":
         system += " Trả lời ngắn, dễ nghe; TTS bên ngoài sẽ đọc văn bản này."
     return group, {"prompt": [{"role": "system", "content": system}] + clean[:-1],

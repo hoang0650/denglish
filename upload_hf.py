@@ -32,6 +32,8 @@ def upload(project, local_path=None, confirm=False, private=True):
     if not manifest_path.is_file():
         raise FileNotFoundError(f"Training manifest missing: {manifest_path}")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if manifest.get("demo_only") is True:
+        raise ValueError("DEMO/SANDBOX adapters cannot be uploaded to the production model repository")
     expected = PROFILES[project]["hub"]
     if manifest.get("project") != project or manifest.get("hub_target") != expected:
         raise ValueError("Training manifest does not match requested Hugging Face target")

@@ -11,10 +11,12 @@ PROFILES = {
 }
 
 
-def train(project, base_model=None, dataset_path=None, output_dir=None, max_steps=-1):
+def train(project, base_model=None, dataset_path=None, output_dir=None, max_steps=-1,
+          demo=False):
     profile = PROFILES[project]
-    source = Path(dataset_path) if dataset_path else ROOT / "processed_dataset" / project
-    target = Path(output_dir) if output_dir else ROOT / "outputs" / project
+    suffix = "-demo" if demo else ""
+    source = Path(dataset_path) if dataset_path else ROOT / "processed_dataset" / (project + suffix)
+    target = Path(output_dir) if output_dir else ROOT / "outputs" / (project + suffix)
     if not source.is_dir():
         raise FileNotFoundError(f"Prepare {project} data first: {source}")
     import torch
@@ -28,6 +30,14 @@ def train(project, base_model=None, dataset_path=None, output_dir=None, max_step
     data = load_from_disk(str(source))
     if "train" not in data or "eval" not in data or len(data["train"]) < 100 or len(data["eval"]) < 10:
         raise ValueError("Need at least 100 reviewed train and 10 eval examples before training")
+    demo_rows = [
+        "DEMO/SANDBOX" in row["prompt"][0]["content"]
+        for split in ("train", "eval") for row in data[split]
+    ]
+    if any(demo_rows) and not demo:
+        raise ValueError("Synthetic conversations require --demo; production training is blocked")
+    if demo and not all(demo_rows):
+        raise ValueError("--demo requires a dataset containing only DEMO/SANDBOX conversations")
     model_id = base_model or profile["base"]
     if "bnb-4bit" in model_id.lower():
         raise ValueError(
@@ -76,7 +86,8 @@ def train(project, base_model=None, dataset_path=None, output_dir=None, max_step
     trainer.save_model(str(target))
     tokenizer.save_pretrained(str(target))
     manifest = {
-        "project": project, "base_model": model_id, "hub_target": profile["hub"],
+        "project": project, "base_model": model_id,
+        "hub_target": None if demo else profile["hub"], "demo_only": demo,
         "train_examples": len(data["train"]), "eval_examples": len(data["eval"]),
         "adapter_only": True,
     }
@@ -99,5 +110,7 @@ if __name__ == "__main__":
     parser.add_argument("--dataset-path", type=Path)
     parser.add_argument("--output-dir", type=Path)
     parser.add_argument("--max-steps", type=int, default=-1, help="Override two epochs; -1 keeps epoch schedule")
+    parser.add_argument("--demo", action="store_true", help="Isolate a sandbox adapter and forbid upload to the production target")
     options = parser.parse_args()
-    train(options.project, options.base_model, options.dataset_path, options.output_dir, options.max_steps)
+    train(options.project, options.base_model, options.dataset_path,
+          options.output_dir, options.max_steps, options.demo)
