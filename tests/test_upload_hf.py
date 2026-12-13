@@ -59,7 +59,7 @@ class UploadFilesTest(unittest.TestCase):
             (folder / "training_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
             files, card = prepare_hotel_demo_branch(folder)
             self.assertIn("adapter_model.safetensors", files)
-            self.assertIn("public, isolated demo branch", card)
+            self.assertIn("public, isolated branch", card)
             self.assertIn("revision=\"demo-qwen3-8b-20261214\"", card)
             manifest["demo_only"] = False
             (folder / "training_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
