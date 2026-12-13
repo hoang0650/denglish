@@ -1,131 +1,74 @@
-import torch
-from datasets import load_from_disk
-from transformers import (
-    AutoModelForCausalLM,
-    AutoTokenizer,
-)
-from peft import LoraConfig
-from trl import SFTTrainer, SFTConfig
-import yaml
-import os
-import wandb
+"""Train separate Denglish or hotel-agent LoRA adapters on reviewed data."""
 
-def train():
-    # Load configuration from config.yaml
-    with open("config.yaml", "r") as f:
-        config = yaml.safe_load(f)
+import argparse
+import json
+from pathlib import Path
 
-    model_id = config["model"]["id"]
-    dataset_path = config["model"]["dataset_path"]
-    output_dir = config["model"]["output_dir"]
+ROOT = Path(__file__).resolve().parent
+PROFILES = {
+    "denglish": {"base": "unsloth/llama-3-8b-Instruct-bnb-4bit", "hub": "phgrouptechs/Denglish-8B-Instruct"},
+    "hotel-agent": {"base": "Qwen/Qwen3-8B", "hub": "phgrouptechs/hotel-agent"},
+}
 
-    # Initialize WandB
-    wandb_project = config["wandb"]["project"]
-    wandb_entity = config["wandb"]["entity"]
-    
-    # Ensure WANDB_API_KEY is set as an environment variable
-    if "WANDB_API_KEY" not in os.environ:
-        print("Warning: WANDB_API_KEY environment variable not set. WandB logging may fail.")
-    
-    wandb.init(project=wandb_project, entity=wandb_entity)
 
-    # 1. Load Tokenizer
+def train(project, base_model=None, dataset_path=None, output_dir=None, max_steps=-1):
+    profile = PROFILES[project]
+    source = Path(dataset_path) if dataset_path else ROOT / "processed_dataset" / project
+    target = Path(output_dir) if output_dir else ROOT / "outputs" / project
+    if not source.is_dir():
+        raise FileNotFoundError(f"Prepare {project} data first: {source}")
+    import torch
+    from datasets import load_from_disk
+    from peft import LoraConfig, prepare_model_for_kbit_training
+    from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
+    from trl import SFTConfig, SFTTrainer
+
+    if not torch.cuda.is_available():
+        raise RuntimeError("CUDA GPU required for QLoRA training")
+    data = load_from_disk(str(source))
+    if "train" not in data or "eval" not in data or len(data["train"]) < 100 or len(data["eval"]) < 10:
+        raise ValueError("Need at least 100 reviewed train and 10 eval examples before training")
+    model_id = base_model or profile["base"]
     tokenizer = AutoTokenizer.from_pretrained(model_id)
-    tokenizer.pad_token = tokenizer.eos_token
-    tokenizer.padding_side = "right" # Fix for fp16/bf16
-
-    # 2. Load Model (Optimized for RTX 5090 - 32GB VRAM)
+    if tokenizer.pad_token is None:
+        tokenizer.pad_token = tokenizer.eos_token
+    quantization = None if "bnb-4bit" in model_id else BitsAndBytesConfig(
+        load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_use_double_quant=True,
+        bnb_4bit_compute_dtype=torch.bfloat16)
     model = AutoModelForCausalLM.from_pretrained(
-        model_id,
-        torch_dtype=torch.bfloat16, # Optimized: Sử dụng bfloat16 thay cho float16
-        attn_implementation="flash_attention_2", # Tăng tốc x2-x3 lần
-        device_map="auto",
-        trust_remote_code=True,
-    )
-    # Đã gỡ prepare_model_for_kbit_training vì chúng ta không dùng 4-bit/8-bit quantization ở đây.
-    # RTX 5090 dư sức chạy LoRA với bfloat16 gốc.
-
-    # 3. LoRA Config
-    lora_config = LoraConfig(
-        r=config["training"]["lora_r"],
-        lora_alpha=config["training"]["lora_alpha"],
-        target_modules=["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"],
-        lora_dropout=config["training"]["lora_dropout"],
-        bias="none",
-        task_type="CAUSAL_LM"
-    )
-
-    # 4. Load Dataset
-    dataset = load_from_disk(dataset_path)
-
-    def formatting_prompts_func(example):
-        instruction = example['instruction']
-        # Dùng .get() để tránh lỗi nếu key 'input' không tồn tại trong một số dòng data
-        input_text = example.get('input', '') 
-        output = example['output']
-        
-        # Construct Llama 3 format
-        user_content = instruction
-        if input_text:
-            user_content += f"\nInput:\n{input_text}"
-        
-        messages = [
-            {"role": "system", "content": "You are a helpful AI assistant for learning English and German grammar and pronunciation."},
-            {"role": "user", "content": user_content},
-            {"role": "assistant", "content": output}
-        ]
-        
-        # The SFTTrainer expects a field named "text"
-        return {"text": tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=False)}
-
-    # Format and pre-process the dataset
-    dataset = dataset.map(formatting_prompts_func)
-
-    # 5. SFTConfig (Thay thế TrainingArguments để tương thích tốt nhất với trl mới)
-    training_args = SFTConfig(
-        output_dir=output_dir,
-        per_device_train_batch_size=config["training"]["per_device_train_batch_size"],
-        gradient_accumulation_steps=config["training"]["gradient_accumulation_steps"],
-        learning_rate=float(config["training"]["learning_rate"]),
-        logging_steps=config["training"]["logging_steps"],
-        max_steps=config["training"]["max_steps"],
-        save_strategy="steps",
-        save_steps=config["training"]["save_steps"],
-        optim="paged_adamw_32bit",
-        fp16=False,
-        bf16=True, # Bắt buộc True cho card đời mới
-        push_to_hub=False,
-        report_to="wandb",
-        run_name=wandb_project,
-        
-        # Tối ưu bộ nhớ và cảnh báo
-        gradient_checkpointing=True, 
-        gradient_checkpointing_kwargs={'use_reentrant': False}, 
-        packing=False,
-        
-        # Tăng tốc nạp dữ liệu cho GPU
-        dataloader_num_workers=4, 
-        dataloader_pin_memory=True, 
-        
-        # Các tham số đặc thù của SFTConfig
-        dataset_text_field="text", 
-    )
-
-    # 6. Trainer
-    trainer = SFTTrainer(
-        model=model,
-        train_dataset=dataset,
-        peft_config=lora_config,
-        args=training_args,
-    )
-
-    # 7. Start Training
-    print("--- Starting Training with Vision-Enhanced Data ---")
+        model_id, dtype=torch.bfloat16, device_map="auto", quantization_config=quantization)
+    model = prepare_model_for_kbit_training(model)
+    model.config.use_cache = False
+    lora = LoraConfig(r=16, lora_alpha=32, lora_dropout=0.05, bias="none",
+                      task_type="CAUSAL_LM", target_modules="all-linear")
+    args = SFTConfig(
+        output_dir=str(target), per_device_train_batch_size=1,
+        gradient_accumulation_steps=8, learning_rate=1e-4,
+        num_train_epochs=2, max_steps=max_steps,
+        max_length=2048, bf16=True, gradient_checkpointing=True,
+        gradient_checkpointing_kwargs={"use_reentrant": False},
+        completion_only_loss=True, eval_strategy="epoch",
+        save_strategy="epoch", save_total_limit=2,
+        logging_steps=10, report_to="none", push_to_hub=False)
+    trainer = SFTTrainer(model=model, args=args, train_dataset=data["train"],
+                         eval_dataset=data["eval"], peft_config=lora,
+                         processing_class=tokenizer)
     trainer.train()
-    
-    # Save model
-    trainer.save_model(output_dir)
-    print(f"Model saved to {output_dir}")
+    trainer.save_model(str(target))
+    tokenizer.save_pretrained(str(target))
+    (target / "training_manifest.json").write_text(json.dumps({
+        "project": project, "base_model": model_id, "hub_target": profile["hub"],
+        "train_examples": len(data["train"]), "eval_examples": len(data["eval"]),
+        "adapter_only": True}, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"Saved {project} adapter to {target}")
+
 
 if __name__ == "__main__":
-    train()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--project", choices=PROFILES, required=True)
+    parser.add_argument("--base-model")
+    parser.add_argument("--dataset-path", type=Path)
+    parser.add_argument("--output-dir", type=Path)
+    parser.add_argument("--max-steps", type=int, default=-1, help="Override two epochs; -1 keeps epoch schedule")
+    options = parser.parse_args()
+    train(options.project, options.base_model, options.dataset_path, options.output_dir, options.max_steps)

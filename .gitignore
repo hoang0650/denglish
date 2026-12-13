@@ -12,4 +12,6 @@ weights/
 *.safetensors
 .pytest_cache/
 outputs/
+processed_dataset/
+pronunciation_data/
 *.bak-*
