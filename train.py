@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -13,6 +14,9 @@ PROFILES = {
 
 def train(project, base_model=None, dataset_path=None, output_dir=None, max_steps=-1,
           demo=False):
+    # Transformers 5 may fetch executable Hub kernels while loading Qwen.
+    # Training must work with the built-in PyTorch implementation instead.
+    os.environ["USE_HUB_KERNELS"] = "0"
     profile = PROFILES[project]
     suffix = "-demo" if demo else ""
     source = Path(dataset_path) if dataset_path else ROOT / "processed_dataset" / (project + suffix)
@@ -65,7 +69,8 @@ def train(project, base_model=None, dataset_path=None, output_dir=None, max_step
         load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_use_double_quant=True,
         bnb_4bit_compute_dtype=torch.bfloat16)
     model = AutoModelForCausalLM.from_pretrained(
-        model_id, dtype=torch.bfloat16, device_map="auto", quantization_config=quantization)
+        model_id, dtype=torch.bfloat16, device_map="auto", quantization_config=quantization,
+        use_kernels=False)
     model = prepare_model_for_kbit_training(model)
     model.config.use_cache = False
     lora = LoraConfig(r=16, lora_alpha=32, lora_dropout=0.05, bias="none",
