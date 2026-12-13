@@ -1,5 +1,8 @@
 # AI Markets RunPod worker (`aimx-runpod-worker`)
 
+Hướng dẫn huấn luyện riêng cho Denglish tutor, hotel-agent và model chấm phát
+âm: [README_TRAINING.md](README_TRAINING.md).
+
 GPU worker for **ai.aimarkets.vn**. One image, three runtimes:
 
 | `AIMX_RUNTIME` | What it does |
