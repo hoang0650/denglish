@@ -66,8 +66,14 @@ pháp, không suy ra điểm phát âm từ transcript.
 python data_preparation.py
 python train.py --project denglish
 python upload_hf.py --project denglish                 # dry run
-python upload_hf.py --project denglish --confirm-upload
+# Repo Hugging Face đích đang công khai: chỉ sau khi kiểm tra quyền dữ liệu
+python upload_hf.py --project denglish --confirm-upload --public
 ```
+
+Repo `phgrouptechs/Denglish-8B-Instruct` hiện công khai, nên lệnh upload cần
+cả `--confirm-upload` và `--public`. Chỉ chạy sau khi rà quyền công bố dữ liệu.
+Script chỉ gửi adapter, tokenizer và manifest cuối cùng; các thư mục
+`checkpoint-*` và trạng thái optimizer không được gửi lên Hub.
 
 Lệnh đầu tiên dùng dữ liệu sẵn có trong `vn_mix_data.json`; **không cần** file
 `/data/reviewed_tutor.jsonl`. Nếu bạn đã tạo và đưa một JSONL đã duyệt lên pod,
@@ -145,7 +151,8 @@ audio riêng tư hoặc tin nhắn chưa được phép vào tập.
 python data_preparation1.py --approved-jsonl /data/reviewed_hotel.jsonl
 python train.py --project hotel-agent
 python upload_hf.py --project hotel-agent              # dry run
-python upload_hf.py --project hotel-agent --confirm-upload
+# Nếu repo đích công khai và đã kiểm tra quyền dữ liệu:
+python upload_hf.py --project hotel-agent --confirm-upload --public
 ```
 
 Adapter ở `outputs/hotel-agent`, base mặc định `Qwen/Qwen3-8B`. Cần ít nhất

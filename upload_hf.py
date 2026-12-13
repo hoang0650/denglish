@@ -7,6 +7,24 @@ from pathlib import Path
 
 from train import PROFILES, ROOT
 
+ADAPTER_FILES = {
+    "adapter_config.json", "adapter_model.safetensors", "adapter_model.bin",
+    "tokenizer.json", "tokenizer_config.json", "special_tokens_map.json",
+    "added_tokens.json", "vocab.json", "merges.txt", "tokenizer.model",
+    "chat_template.jinja", "generation_config.json", "training_manifest.json",
+}
+
+
+def upload_files(folder):
+    """Upload only final adapter/tokenizer files, never optimizer checkpoints."""
+    files = sorted(path.name for path in folder.iterdir()
+                   if path.is_file() and path.name in ADAPTER_FILES)
+    if "adapter_config.json" not in files or not any(
+        name in files for name in ("adapter_model.safetensors", "adapter_model.bin")
+    ):
+        raise FileNotFoundError("Complete LoRA adapter weights are required before upload")
+    return files
+
 
 def upload(project, local_path=None, confirm=False, private=True):
     folder = Path(local_path) if local_path else ROOT / "outputs" / project
@@ -17,10 +35,10 @@ def upload(project, local_path=None, confirm=False, private=True):
     expected = PROFILES[project]["hub"]
     if manifest.get("project") != project or manifest.get("hub_target") != expected:
         raise ValueError("Training manifest does not match requested Hugging Face target")
-    if not (folder / "adapter_config.json").is_file():
-        raise FileNotFoundError("LoRA adapter_config.json missing; no complete adapter to upload")
+    files = upload_files(folder)
     if not confirm:
-        print(f"Dry run: would upload {folder} to {expected}. Pass --confirm-upload after review.")
+        print(f"Dry run: would upload {files} from {folder} to {expected}. "
+              "Pass --confirm-upload after review (and --public for a public target).")
         return
     token = os.getenv("HF_TOKEN")
     if not token:
@@ -33,9 +51,11 @@ def upload(project, local_path=None, confirm=False, private=True):
     except RepositoryNotFoundError:
         existing = None
     if existing is not None and not existing.private and private:
-        raise ValueError("Target repository is public. Review data rights, then pass --public explicitly")
+        raise ValueError("Target repository is public. Review data rights, then run "
+                         f"python upload_hf.py --project {project} --confirm-upload --public")
     api.create_repo(expected, repo_type="model", private=private, exist_ok=True)
     api.upload_folder(folder_path=str(folder), repo_id=expected, repo_type="model",
+                      allow_patterns=files,
                       commit_message=f"Update reviewed {project} LoRA adapter")
     print(f"Uploaded {expected}")
 
