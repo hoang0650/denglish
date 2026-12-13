@@ -32,6 +32,19 @@ def train(project, base_model=None, dataset_path=None, output_dir=None, max_step
     tokenizer = AutoTokenizer.from_pretrained(model_id)
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
+    if project == "hotel-agent":
+        if "tools" not in data["train"].column_names:
+            raise ValueError("Rebuild hotel-agent data with data_preparation1.py to include tool schemas")
+        sample = data["train"][0]
+        try:
+            rendered = tokenizer.apply_chat_template(
+                sample["prompt"] + sample["completion"],
+                tools=sample["tools"], tokenize=False,
+            )
+        except Exception as exc:
+            raise ValueError("Base model chat template cannot render hotel-agent tool calls") from exc
+        if not rendered or "_fetch_available_rooms" not in rendered:
+            raise ValueError("Base model chat template did not include hotel-agent tools")
     quantization = None if "bnb-4bit" in model_id else BitsAndBytesConfig(
         load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_use_double_quant=True,
         bnb_4bit_compute_dtype=torch.bfloat16)
@@ -56,10 +69,20 @@ def train(project, base_model=None, dataset_path=None, output_dir=None, max_step
     trainer.train()
     trainer.save_model(str(target))
     tokenizer.save_pretrained(str(target))
-    (target / "training_manifest.json").write_text(json.dumps({
+    manifest = {
         "project": project, "base_model": model_id, "hub_target": profile["hub"],
         "train_examples": len(data["train"]), "eval_examples": len(data["eval"]),
-        "adapter_only": True}, ensure_ascii=False, indent=2), encoding="utf-8")
+        "adapter_only": True,
+    }
+    if project == "hotel-agent":
+        manifest.update({
+            "hotel_agent_inputs": ["text", "reviewed_image_ocr", "reviewed_audio_transcript"],
+            "hotel_agent_tool_schemas": True,
+            "audio_generation_in_model": False,
+        })
+    (target / "training_manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
     print(f"Saved {project} adapter to {target}")
 
 

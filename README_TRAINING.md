@@ -7,7 +7,7 @@ thư mục gốc của repo trên máy có CUDA GPU (ví dụ RunPod). Các lệ
 | Model | Việc được học | Script dữ liệu | Script train | Đích Hugging Face |
 | --- | --- | --- | --- | --- |
 | Denglish tutor | Sửa bài đọc/viết, giải thích tiếng Anh/Đức từ text, OCR hoặc bản chép lời | `data_preparation.py` | `train.py --project denglish` | `phgrouptechs/Denglish-8B-Instruct` |
-| Hotel agent | Tư vấn trên Fanpage/Zalo OA/Telegram từ hội thoại đã duyệt | `data_preparation1.py` | `train.py --project hotel-agent` | `phgrouptechs/hotel-agent` |
+| Hotel agent | Tư vấn Fanpage/Zalo OA/Telegram; học dùng kết quả tool, văn bản OCR và bản chép lời đã duyệt; trả lời có thể đưa qua TTS | `data_preparation1.py` | `train.py --project hotel-agent` | `phgrouptechs/hotel-agent` |
 | Pronunciation assessor | Chấm điểm tổng thể từ **âm thanh gốc + câu mẫu** | `pronunciation_data.py` / `prepare_speechocean762.py` | `train_pronunciation.py` | `phgrouptechs/denglish-pronunciation` |
 
 ## 1. Chuẩn bị môi trường
@@ -75,11 +75,43 @@ Mỗi dòng là một lượt trả lời cuối cùng của assistant, có `con
 {"approved_for_training":true,"anonymized_for_training":true,"channel":"facebook","conversation_id":"demo-thread-001","messages":[{"role":"user","content":"Tôi cần phòng cho hai người cuối tuần này."},{"role":"assistant","content":"Anh/chị cho em biết ngày nhận phòng dự kiến để em kiểm tra phòng trống nhé."}],"verified_booking_outcome":false}
 ```
 
-`channel` nhận `facebook`, `zalo`, `telegram`. Không ghi xác nhận cọc/giữ phòng
-thành công nếu chưa có kết quả đã kiểm chứng; script sẽ từ chối câu xác nhận
-khi `verified_booking_outcome` không phải `true`. Script ẩn email, điện thoại
-và một số mã số phổ biến, nhưng vẫn phải rà soát ẩn danh thủ công trước khi
-train. Không đưa token, mật khẩu hoặc tin nhắn riêng tư chưa được phép vào tập.
+`channel` nhận `facebook`, `zalo`, `telegram`. Mỗi tin nhắn người dùng có thể
+thêm `modality: "image_ocr"` với `ocr_verified: true`, hoặc
+`modality: "audio_transcript"` với `audio_verified: true`. `content` khi đó
+phải là **văn bản đã đối chiếu với ảnh/âm thanh gốc**, không phải đường dẫn,
+base64 hay transcript đoán. Nếu nội dung không rõ, mẫu trả lời nên yêu cầu
+khách gửi lại. `reply_mode: "voice"` dạy agent trả lời ngắn, dễ đọc thành tiếng;
+file giọng do TTS tạo ở runtime, không phải đầu ra của LoRA.
+
+Ví dụ cấu trúc dữ liệu OCR minh họa (chỉ dùng khi đã kiểm tra ảnh gốc):
+
+```json
+{"approved_for_training":true,"anonymized_for_training":true,"channel":"zalo","conversation_id":"reviewed-ocr-001","messages":[{"role":"user","modality":"image_ocr","ocr_verified":true,"content":"Khách gửi ảnh bảng giá, chữ đọc được: Phòng đôi; chưa rõ ngày áp dụng."},{"role":"assistant","content":"Phần chữ trích từ ảnh có nhắc đến phòng đôi, nhưng chưa rõ ngày áp dụng giá. Anh/chị muốn ở ngày nào để em kiểm tra giá hiện hành ạ?"}],"verified_booking_outcome":false}
+```
+
+Tool calling dùng đúng tên công cụ có trong `PHGroup-AI/chat_engine.py`:
+`_fetch_available_rooms`, `createBookingDepositPayment`,
+`checkBookingDepositPaymentStatus`, `createRoomBooking`. Schema giới hạn ở
+`hotel_agent_tools.py` và được lưu vào cột `tools` của tập train/eval theo
+định dạng [TRL tool calling](https://huggingface.co/docs/trl/en/dataset_formats#tool-calling).
+`assistant.tool_calls[].function.arguments` là JSON object. Kết quả phải là
+`role: "tool"`, có `name` trùng lời gọi trước đó và `content` là JSON object
+đã đối chiếu với backend; đặt `verified_tool_results: true` cho dòng này.
+Một mẫu có thể kết thúc ở lời gọi tool để dạy chọn công cụ, hoặc kết thúc ở
+câu trả lời sau khi nhận kết quả. Không tạo kết quả tool giả để tăng dữ liệu.
+
+Ví dụ **cấu trúc minh họa, không phải chứng cứ booking thật**:
+
+```json
+{"approved_for_training":true,"anonymized_for_training":true,"verified_tool_results":true,"channel":"facebook","conversation_id":"reviewed-availability-001","messages":[{"role":"user","modality":"audio_transcript","audio_verified":true,"content":"Cho tôi xem phòng đôi từ ngày 15 đến 16 tháng 12."},{"role":"assistant","content":"","tool_calls":[{"type":"function","function":{"name":"_fetch_available_rooms","arguments":{"checkin_date":"2026-12-15","checkout_date":"2026-12-16","room_type":"double"}}}]},{"role":"tool","name":"_fetch_available_rooms","content":{"status":"ok","rooms":[]}},{"role":"assistant","content":"Hiện em chưa thấy phòng đôi còn trống trong khoảng ngày này. Anh/chị muốn em kiểm tra ngày khác không ạ?"}],"verified_booking_outcome":false,"reply_mode":"voice"}
+```
+
+Script ẩn email, điện thoại và một số mã số phổ biến, nhưng vẫn cần rà ẩn danh
+thủ công. Mẫu xác nhận cọc phải có kết quả
+`checkBookingDepositPaymentStatus` với `status: "completed"`; mẫu xác nhận
+đặt phòng còn phải có `createRoomBooking` trả `success: true` và booking ID,
+đồng thời `verified_booking_outcome: true`. Không đưa token, mật khẩu, ảnh CCCD,
+audio riêng tư hoặc tin nhắn chưa được phép vào tập.
 
 ```bash
 python data_preparation1.py --approved-jsonl /data/reviewed_hotel.jsonl
@@ -91,7 +123,21 @@ python upload_hf.py --project hotel-agent --confirm-upload
 Adapter ở `outputs/hotel-agent`, base mặc định `Qwen/Qwen3-8B`. Cần ít nhất
 100 mẫu train và 10 mẫu eval sau khi tách theo cuộc trò chuyện. Hotel agent chỉ
 được xác nhận giá, phòng trống, trạng thái cọc và booking sau khi công cụ thật
-trả kết quả; fine-tune không thay thế các tool gọi API đó.
+trả kết quả; fine-tune không thay thế các tool gọi API đó. Tập mới được tạo bằng
+`datasets` có hỗ trợ kiểu JSON hỗn hợp cho `tool_calls`; nếu còn tập cũ trong
+`processed_dataset/hotel-agent`, chạy lại `data_preparation1.py` trước khi train.
+
+Ở runtime, kênh Facebook/Zalo/Telegram nhận media qua webhook và kiểm tra quyền
+truy cập. Bộ OCR phù hợp với loại ảnh xử lý ảnh; PhoWhisper hoặc STT phù hợp
+xử lý voice. Sau đó hệ thống mới
+gửi **văn bản** tới hotel-agent. Agent được phép đề xuất lời gọi tool, nhưng
+server phải xác thực khách sạn, quyền và tham số rồi mới gọi API PHHotel. Kết
+quả tool được đưa trở lại hội thoại; chỉ sau đó agent mới trả lời. Nếu khách
+muốn nghe, VieNeu hoặc TTS tương ứng đọc câu trả lời sau cùng và kênh gửi file
+âm thanh. `PHGroup-AI` hiện có tool đặt phòng, OCR giấy tờ và TTS; ảnh bảng giá
+cần OCR văn bản riêng, và tích hợp nhận voice từ webhook cùng nạp adapter
+hotel-agent vào dịch vụ đang chạy cần triển khai, kiểm
+thử riêng. Chỉ train/upload adapter **chưa** bật các luồng media trên production.
 
 ## 4. Xuất GGUF cho CPU: Denglish tutor và hotel-agent
 
