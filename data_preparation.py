@@ -1,85 +1,78 @@
-import pandas as pd
-from datasets import load_dataset, concatenate_datasets, Dataset
+"""Prepare the Denglish tutor dataset; never mix hotel sales conversations in.
+
+Usage: python data_preparation.py [--approved-jsonl reviewed_tutor.jsonl]
+An optional JSONL row has instruction, input, output and approved_for_training=true.
+"""
+
+import argparse
 import json
-import os
+import random
+from pathlib import Path
 
-def prepare_datasets():
-    print("--- Loading Datasets ---")
-    
-    # 1. Alpaca Cleaned (English)
-    try:
-        alpaca = load_dataset("yahma/alpaca-cleaned", split="train")
-        print(f"Loaded Alpaca Cleaned: {len(alpaca)} samples")
-    except Exception as e:
-        print(f"Error loading Alpaca: {e}")
-        alpaca = Dataset.from_list([])
-    
-    # 2. German Tasks
-    try:
-        german = load_dataset("philschmid/translated_tasks_de_google_52k", split="train")
-        print(f"Loaded German Tasks: {len(german)} samples")
-    except Exception as e:
-        print(f"Error loading German tasks: {e}")
-        german = Dataset.from_list([])
-    
-    # 3. OpenAssistant (Multilingual)
-    try:
-        oasst = load_dataset("OpenAssistant/oasst2", split="train")
-        # OASST2 has a tree structure, we need to flatten it to instruction-output pairs
-        # For simplicity, we filter for English and German conversations
-        oasst_df = oasst.to_pandas()
-        oasst_filtered = oasst_df[oasst_df["lang"].isin(["en", "de"])]
-        
-        # Helper to convert OASST to Alpaca format
-        oasst_data = []
-        for _, row in oasst_filtered.iterrows():
-            if row["role"] == "prompter":
-                # Find the next message which should be the assistant's response
-                responses = oasst_df[oasst_df["parent_id"] == row["message_id"]]
-                for _, resp in responses.iterrows():
-                    if resp["role"] == "assistant":
-                        oasst_data.append({
-                            "instruction": row["text"],
-                            "input": "",
-                            "output": resp["text"]
-                        })
-        oasst_ds = Dataset.from_list(oasst_data)
-        print(f"Loaded OASST2 (En/De): {len(oasst_ds)} samples")
-    except Exception as e:
-        print(f"Error loading OASST2: {e}")
-        oasst_ds = Dataset.from_list([])
+from datasets import Dataset, DatasetDict
 
-    # 4. Custom Vietnamese Mix (Grammar/Pronunciation Correction)
-    # Load data from JSON file
-    try:
-        json_path = os.path.abspath("vn_mix_data.json")
-        with open(json_path, "r", encoding="utf-8") as f:
-            vn_mix_data = json.load(f)
-        vn_ds = Dataset.from_list(vn_mix_data)
-        print(f"Loaded Vietnamese Mix Data: {len(vn_ds)} samples")
-    except FileNotFoundError:
-        print("Warning: vn_mix_data.json not found. Skipping Vietnamese mix data.")
-        vn_ds = Dataset.from_list([]) 
-    except json.JSONDecodeError:
-        print("Error: vn_mix_data.json is invalid JSON. Skipping.")
-        vn_ds = Dataset.from_list([])
+ROOT = Path(__file__).resolve().parent
+SYSTEM = "Bạn là gia sư Denglish. Giải thích ngắn gọn bằng tiếng Việt; sửa câu tiếng Anh/Đức chính xác. Với OCR từ ảnh, chỉ nhận xét chữ nhìn thấy. Với bản chép lời âm thanh, có thể sửa ngữ pháp nhưng không chấm phát âm; việc đó do subagent âm thanh riêng thực hiện."
 
-    print("--- Merging and Formatting ---")
-    # Combine all
-    datasets_to_concat = [d for d in [alpaca, german, oasst_ds, vn_ds] if len(d) > 0]
-    if not datasets_to_concat:
-        print("No datasets loaded!")
-        return
 
-    combined_dataset = concatenate_datasets(datasets_to_concat)
-    
-    # Shuffle
-    combined_dataset = combined_dataset.shuffle(seed=42)
-    
-    # Save to disk
-    output_path = "./processed_dataset"
-    combined_dataset.save_to_disk(output_path)
-    print(f"Dataset prepared and saved to {output_path} with {len(combined_dataset)} samples.")
+def normalize(row):
+    instruction = str(row.get("instruction") or "").strip()
+    extra = str(row.get("input") or "").strip()
+    answer = str(row.get("output") or "").strip()
+    if not instruction or not answer:
+        return None
+    modality = str(row.get("modality") or "text").lower()
+    if modality not in {"text", "image_ocr", "audio_transcript"}:
+        raise ValueError(f"Unsupported modality: {modality}")
+    if modality != "audio_transcript" and "máy nghe nhầm" in answer.lower():
+        return None
+    if modality == "audio_transcript" and row.get("audio_verified") is not True:
+        return None
+    source = {"text": "Văn bản do người học nhập",
+              "image_ocr": "Chữ trích từ ảnh bằng OCR; không có âm thanh",
+              "audio_transcript": "Bản chép lời từ âm thanh đã được xác minh"}[modality]
+    user = f"Nguồn đầu vào: {source}.\n{instruction}" + ("\n\n" + extra if extra else "")
+    return {"prompt": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}],
+            "completion": [{"role": "assistant", "content": answer}]}
+
+
+def prepare_datasets(approved_jsonl=None, output=None, seed=42):
+    # Generated STT/vocabulary/grammar rows contain unsupported hearing claims
+    # and semantically broken examples (for example "The food is happy").
+    # Keep hand-authored legacy rows plus reviewed curated rows only.
+    rows = [r for r in json.loads((ROOT / "vn_mix_data.json").read_text(encoding="utf-8"))
+            if r.get("type") is None or str(r.get("type", "")).startswith("curated_")]
+    if approved_jsonl:
+        for number, line in enumerate(Path(approved_jsonl).read_text(encoding="utf-8").splitlines(), 1):
+            if line.strip():
+                row = json.loads(line)
+                if row.get("approved_for_training") is not True:
+                    raise ValueError(f"line {number}: approved_for_training must be true")
+                rows.append(row)
+    examples = []
+    seen = set()
+    for row in rows:
+        item = normalize(row)
+        if item:
+            key = json.dumps(item, ensure_ascii=False, sort_keys=True)
+            if key not in seen:
+                seen.add(key)
+                examples.append(item)
+    if len(examples) < 2:
+        raise ValueError("Need at least two valid Denglish examples")
+    random.Random(seed).shuffle(examples)
+    cut = min(len(examples) - 1, max(1, round(len(examples) * .1)))
+    data = DatasetDict({"train": Dataset.from_list(examples[cut:]), "eval": Dataset.from_list(examples[:cut])})
+    target = Path(output) if output else ROOT / "processed_dataset" / "denglish"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    data.save_to_disk(str(target))
+    print(f"Denglish: {len(data['train'])} train / {len(data['eval'])} eval -> {target}")
+    return data
+
 
 if __name__ == "__main__":
-    prepare_datasets()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--approved-jsonl", type=Path)
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args()
+    prepare_datasets(args.approved_jsonl, args.output)

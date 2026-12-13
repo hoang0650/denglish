@@ -15,5 +15,7 @@ pydub
 Pillow
 pytesseract
 soundfile
+scipy
+safetensors
 vieneu>=3.3.0
 torchaudio

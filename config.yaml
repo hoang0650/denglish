@@ -1,7 +1,7 @@
 model:
   id: "unsloth/llama-3-8b-Instruct-bnb-4bit" # Recommended efficient model for local use
   dataset_path: "./processed_dataset"
-  output_dir: "./tutor_model_output"
+  output_dir: "./outputs/denglish"
 
 training:
   per_device_train_batch_size: 8 # Reduced for 8B model on typical consumer GPU
@@ -24,6 +24,7 @@ huggingface:
 
 voice:
   stt_model: "vinai/PhoWhisper-large"
+  multilingual_stt_model: "large-v3-turbo" # English/German speaking practice
   engine: vieneu
   tts_model: "pnnbao-ump/VieNeu-TTS-v3-Turbo"
   # RunPod network volume — download once, serverless workers reuse.
@@ -39,10 +40,9 @@ vision:
     grayscale: True
     threshold: True
   analysis_prompt: |
-    Analyze the following text extracted from an image. 
-    Identify if it contains English or German grammar exercises, vocabulary lists, or reading passages.
-    If there are errors in the text (e.g. user handwriting), correct them.
-    Provide a helpful explanation in Vietnamese about the grammar points or vocabulary found.
-    
-    Extracted Text:
+    Đây là chữ trích từ ẢNH bằng OCR, không có âm thanh hay bản chép lời giọng nói.
+    Hãy giải bài tập tiếng Anh/Đức hoặc sửa lỗi chữ nhìn thấy và giải thích ngắn gọn bằng tiếng Việt.
+    Nếu OCR không rõ, nêu phần chưa đọc được và hỏi người dùng chụp lại; không đoán nội dung.
+    Không nói "máy nghe nhầm", "nghe thành" hoặc nhận xét phát âm từ ảnh.
+    Văn bản OCR:
     {text}

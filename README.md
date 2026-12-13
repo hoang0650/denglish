@@ -10,6 +10,80 @@ GPU worker for **ai.aimarkets.vn**. One image, three runtimes:
 
 The old Denglish tutor (Llama-3-70B LoRA, PhoWhisper, `voice_assistant.py`, `train.py`) is **not** in the image.
 
+### Denglish tutor (separate from the AI Markets worker)
+
+`data_preparation.py` builds the Denglish text tutor dataset from reviewed
+examples; `train.py --project denglish` saves a LoRA adapter to
+`outputs/denglish`. `voice_assistant.py` loads that adapter when present. It
+uses OCR for text in uploaded images, multilingual speech recognition for
+English/German practice, and TTS for spoken tutor replies. OCR/ASR text may
+be used for reading, writing and grammar feedback, but cannot establish a
+pronunciation score.
+
+Pronunciation is delegated to `pronunciation_subagent.py` with the **original
+audio**, reference sentence and language (`en`/`de`). Set
+`DENGLISH_PRONUNCIATION_URL` to an HTTPS endpoint for a separately trained and
+validated assessor; optionally set `DENGLISH_PRONUNCIATION_TOKEN`. Its response
+must include a 0–100 `score`, `feedback` and `model`. Until such a model and
+labeled learner-audio evaluation set exist, the tutor must say pronunciation
+scoring is unavailable rather than fabricate a score. This client does not
+enable the old tutor actions in `handler.py` or deploy them to production.
+
+#### Train and publish the pronunciation assessor
+
+Use real, consented learner recordings with a human pronunciation score from
+0–100. Store them outside Git (the `pronunciation_data/` directory is ignored).
+Create `labels.jsonl` beside your audio files, one JSON object per recording:
+
+```json
+{"audio":"audio/speaker01_001.wav","reference_text":"Where is the hotel?","language":"en","score":82,"score_source":"human","rater_id":"rater01","speaker_id":"speaker01","split":"train","consent_to_train":true}
+```
+
+Use WAV/FLAC, 0.5–20 seconds, 8–48 kHz, mono/stereo. Assign each speaker to
+**one** split only. Provide at least 100 train and 20 eval recordings from at
+least 3 train and 2 eval speakers, including at least 20/5 train/eval samples
+for **each** language. Scores must come from people listening to
+the original recording; the dataset does not use ASR similarity as a score.
+German rows use `"language":"de"`. Label rights and consent must cover model
+training; recordings are never included in the model upload.
+
+```bash
+pip install -r requirements.txt
+python train_pronunciation.py --manifest /data/pronunciation/labels.jsonl --validate-only
+python train_pronunciation.py --manifest /data/pronunciation/labels.jsonl
+python predict_pronunciation.py --audio /data/pronunciation/test.wav --reference "Where is the hotel?" --language en
+python upload_pronunciation_hf.py                     # review-only dry run
+HF_TOKEN=... python upload_pronunciation_hf.py --confirm-upload
+```
+
+Training defaults to the [XLS-R 300M audio encoder](https://huggingface.co/facebook/wav2vec2-xls-r-300m)
+and writes `outputs/pronunciation`. It keeps the best held-out-speaker MAE
+checkpoint and refuses publication if it does not beat a train-mean baseline.
+The uploader defaults to private `phgrouptechs/denglish-pronunciation` and
+requires an explicit `--public` flag for a public repo. The model outputs an
+overall score only; phoneme-level feedback and deployment of an HTTPS scoring
+endpoint require separate evaluation and integration.
+
+If you have no labeled recordings yet, the official
+[Speechocean762 corpus](https://www.openslr.org/101/) provides English
+learner speech scored by five human experts under **CC BY 4.0**. Download and
+unpack it yourself, then run:
+
+```bash
+python prepare_speechocean762.py --source /data/speechocean762
+python train_pronunciation.py --manifest pronunciation_data/speechocean762/labels.jsonl --languages en --validate-only
+python train_pronunciation.py --manifest pronunciation_data/speechocean762/labels.jsonl --languages en
+```
+
+`prepare_speechocean762.py` copies the recordings into the Git-ignored
+`pronunciation_data/` folder, preserves the official speaker split and maps
+the expert `total` score from 0–10 to 0–100. The generated model card credits
+the corpus. **This is an English bootstrap, not a validated model for
+Vietnamese learners or German.** The source speakers are Mandarin-speaking;
+collect and human-score consented Vietnamese learner recordings for local
+calibration and separate German recordings before offering those scores in
+the app. Do not use Common Voice transcripts as pronunciation scores.
+
 ---
 
 ## Tiếng Việt

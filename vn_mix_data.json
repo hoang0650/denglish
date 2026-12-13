@@ -105013,5 +105013,717 @@
         "topic": "hotel",
         "confidence_score": 0.86,
         "type": "stt_correction"
+    },
+    {
+        "instruction": "Sửa câu tiếng Anh: I go to school yesterday.",
+        "input": "",
+        "output": "Câu đúng: I went to school yesterday. \"Yesterday\" chỉ quá khứ nên dùng \"went\".",
+        "type": "curated_grammar",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Anh: She don't like coffee.",
+        "input": "",
+        "output": "Câu đúng: She doesn't like coffee. Chủ ngữ \"she\" dùng \"doesn't\".",
+        "type": "curated_grammar",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Anh: He have two sisters.",
+        "input": "",
+        "output": "Câu đúng: He has two sisters. Chủ ngữ \"he\" dùng \"has\".",
+        "type": "curated_grammar",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Anh: There is many students in class.",
+        "input": "",
+        "output": "Câu đúng: There are many students in the class. \"Students\" số nhiều nên dùng \"are\".",
+        "type": "curated_grammar",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Anh: I am agree with you.",
+        "input": "",
+        "output": "Câu đúng: I agree with you. \"Agree\" là động từ, không thêm \"am\".",
+        "type": "curated_grammar",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Anh: I have been to Da Nang last year.",
+        "input": "",
+        "output": "Câu đúng: I went to Da Nang last year. Mốc thời gian \"last year\" cần quá khứ đơn.",
+        "type": "curated_grammar",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Anh: If I will have time, I will call you.",
+        "input": "",
+        "output": "Câu đúng: If I have time, I will call you. Mệnh đề điều kiện loại 1 dùng hiện tại đơn sau \"if\".",
+        "type": "curated_grammar",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Anh: I look forward to meet you.",
+        "input": "",
+        "output": "Câu đúng: I look forward to meeting you. Sau \"look forward to\" dùng danh động từ.",
+        "type": "curated_grammar",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Anh: She is more taller than me.",
+        "input": "",
+        "output": "Câu đúng: She is taller than me. Không dùng đồng thời \"more\" và đuôi \"-er\".",
+        "type": "curated_grammar",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Anh: I have lived here since three years.",
+        "input": "",
+        "output": "Câu đúng: I have lived here for three years. Dùng \"for\" với khoảng thời gian.",
+        "type": "curated_grammar",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Anh: I have lived here for 2020.",
+        "input": "",
+        "output": "Câu đúng: I have lived here since 2020. Dùng \"since\" với mốc thời gian.",
+        "type": "curated_grammar",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Anh: I am studying English since January.",
+        "input": "",
+        "output": "Câu đúng: I have been studying English since January. Hành động bắt đầu trước đây và vẫn tiếp diễn dùng hiện tại hoàn thành tiếp diễn.",
+        "type": "curated_grammar",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Anh: How long you have worked here?",
+        "input": "",
+        "output": "Câu đúng: How long have you worked here? Đảo trợ động từ \"have\" lên trước chủ ngữ.",
+        "type": "curated_grammar",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Anh: She suggested to go by bus.",
+        "input": "",
+        "output": "Câu đúng: She suggested going by bus. Sau \"suggest\" dùng danh động từ.",
+        "type": "curated_grammar",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Anh: I enjoy to read books.",
+        "input": "",
+        "output": "Câu đúng: I enjoy reading books. Sau \"enjoy\" dùng danh động từ.",
+        "type": "curated_grammar",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Anh: He made me to wait.",
+        "input": "",
+        "output": "Câu đúng: He made me wait. Sau \"make + tân ngữ\" dùng động từ nguyên mẫu không \"to\".",
+        "type": "curated_grammar",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Anh: I didn't went to work.",
+        "input": "",
+        "output": "Câu đúng: I didn't go to work. Sau \"didn't\" dùng động từ nguyên mẫu.",
+        "type": "curated_grammar",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Anh: She can speaks German.",
+        "input": "",
+        "output": "Câu đúng: She can speak German. Sau \"can\" dùng động từ nguyên mẫu.",
+        "type": "curated_grammar",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Anh: This informations are useful.",
+        "input": "",
+        "output": "Câu đúng: This information is useful. \"Information\" không đếm được trong cách dùng này.",
+        "type": "curated_grammar",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Anh: I need an advice.",
+        "input": "",
+        "output": "Câu đúng: I need some advice. \"Advice\" không đếm được.",
+        "type": "curated_grammar",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Anh: I have less books than you.",
+        "input": "",
+        "output": "Câu đúng: I have fewer books than you. \"Books\" đếm được nên dùng \"fewer\".",
+        "type": "curated_grammar",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Anh: I am interested on history.",
+        "input": "",
+        "output": "Câu đúng: I am interested in history. Cụm cố định là \"interested in\".",
+        "type": "curated_grammar",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Anh: We discussed about the plan.",
+        "input": "",
+        "output": "Câu đúng: We discussed the plan. \"Discuss\" đi trực tiếp với tân ngữ.",
+        "type": "curated_grammar",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Anh: She is married with a doctor.",
+        "input": "",
+        "output": "Câu đúng: She is married to a doctor. Dùng \"married to\".",
+        "type": "curated_grammar",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Anh: I asked him where was he.",
+        "input": "",
+        "output": "Câu đúng: I asked him where he was. Câu hỏi gián tiếp dùng trật tự chủ ngữ trước động từ.",
+        "type": "curated_grammar",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Anh: Although it rained, but we went out.",
+        "input": "",
+        "output": "Câu đúng: Although it rained, we went out. Không dùng đồng thời \"although\" và \"but\" trong cùng cấu trúc này.",
+        "type": "curated_grammar",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Anh: I wish I am taller.",
+        "input": "",
+        "output": "Câu đúng: I wish I were taller. Điều ước trái với hiện tại dùng \"were\".",
+        "type": "curated_grammar",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Anh: By the time we arrived, the film started.",
+        "input": "",
+        "output": "Nếu ý là phim đã bắt đầu trước khi đến: By the time we arrived, the film had started. Dùng quá khứ hoàn thành để làm rõ thứ tự.",
+        "type": "curated_grammar",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Anh: Neither of the answers are correct.",
+        "input": "",
+        "output": "Cách dùng trang trọng: Neither of the answers is correct. \"Neither\" thường đi với động từ số ít.",
+        "type": "curated_grammar",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Đức: Ich habe ein Hund.",
+        "input": "",
+        "output": "Câu đúng: Ich habe einen Hund. \"Hund\" giống đực ở Akkusativ nên \"ein\" thành \"einen\".",
+        "type": "curated_german",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Đức: Ich gehe in Schule.",
+        "input": "",
+        "output": "Câu tự nhiên: Ich gehe in die Schule. Danh từ \"Schule\" cần mạo từ trong cụm này.",
+        "type": "curated_german",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Đức: Er hat keine Zeit heute nicht.",
+        "input": "",
+        "output": "Câu đúng: Er hat heute keine Zeit. \"Keine\" đã phủ định danh từ \"Zeit\", không thêm \"nicht\".",
+        "type": "curated_german",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Đức: Weil ich bin müde, gehe ich nach Hause.",
+        "input": "",
+        "output": "Câu đúng: Weil ich müde bin, gehe ich nach Hause. Sau \"weil\", động từ chia đứng cuối mệnh đề phụ.",
+        "type": "curated_german",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Đức: Ich kann Deutsch sprechen gut.",
+        "input": "",
+        "output": "Câu đúng: Ich kann gut Deutsch sprechen. \"Gut\" đứng trước cụm động từ nguyên mẫu ở đây.",
+        "type": "curated_german",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Đức: Gestern ich habe gearbeitet.",
+        "input": "",
+        "output": "Câu đúng: Gestern habe ich gearbeitet. Trong mệnh đề chính, động từ chia ở vị trí thứ hai.",
+        "type": "curated_german",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Đức: Ich bin nach Berlin gefahren mit Zug.",
+        "input": "",
+        "output": "Câu tự nhiên: Ich bin mit dem Zug nach Berlin gefahren. Sau \"mit\" dùng Dativ: \"dem Zug\".",
+        "type": "curated_german",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Đức: Das ist mein Bruder sein Auto.",
+        "input": "",
+        "output": "Câu chuẩn: Das ist das Auto meines Bruders. Dùng Genitiv để chỉ sở hữu.",
+        "type": "curated_german",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Đức: Ich warte für den Bus.",
+        "input": "",
+        "output": "Câu đúng: Ich warte auf den Bus. Động từ \"warten\" đi với \"auf + Akkusativ\".",
+        "type": "curated_german",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Đức: Ich interessiere mich für Deutsch Sprache.",
+        "input": "",
+        "output": "Câu đúng: Ich interessiere mich für die deutsche Sprache. Tính từ cần chia và danh từ cần mạo từ.",
+        "type": "curated_german",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Đức: Sie ist älter wie ich.",
+        "input": "",
+        "output": "Câu đúng: Sie ist älter als ich. So sánh hơn dùng \"als\".",
+        "type": "curated_german",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Đức: Ich möchte einen Kaffee trinken gehen morgen.",
+        "input": "",
+        "output": "Câu tự nhiên: Ich möchte morgen einen Kaffee trinken gehen. Trạng từ thời gian thường đứng trước cụm tân ngữ ở đây.",
+        "type": "curated_german",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Đức: Das Buch liegt auf den Tisch.",
+        "input": "",
+        "output": "Nếu sách đang nằm trên bàn: Das Buch liegt auf dem Tisch. Trạng thái tĩnh dùng Dativ.",
+        "type": "curated_german",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Đức: Ich lege das Buch auf dem Tisch.",
+        "input": "",
+        "output": "Nếu đặt sách lên bàn: Ich lege das Buch auf den Tisch. Chuyển động hướng tới vị trí dùng Akkusativ.",
+        "type": "curated_german",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Đức: Ich habe gestern ein Film gesehen.",
+        "input": "",
+        "output": "Câu đúng: Ich habe gestern einen Film gesehen. \"Film\" giống đực ở Akkusativ.",
+        "type": "curated_german",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Đức: Wir fahren zu Berlin.",
+        "input": "",
+        "output": "Nếu nói đi đến Berlin: Wir fahren nach Berlin. Với tên thành phố không có mạo từ dùng \"nach\".",
+        "type": "curated_german",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Đức: Ich bin seit zwei Jahre hier.",
+        "input": "",
+        "output": "Câu đúng: Ich bin seit zwei Jahren hier. Sau \"seit\" dùng Dativ số nhiều.",
+        "type": "curated_german",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Đức: Er hilft ich.",
+        "input": "",
+        "output": "Câu đúng: Er hilft mir. \"Helfen\" đi với Dativ.",
+        "type": "curated_german",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Đức: Ich erinnere mich an der Termin.",
+        "input": "",
+        "output": "Câu đúng: Ich erinnere mich an den Termin. \"Sich erinnern an\" đi với Akkusativ.",
+        "type": "curated_german",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa câu tiếng Đức: Morgen gehe ich zum Arzt weil ich bin krank.",
+        "input": "",
+        "output": "Câu đúng: Morgen gehe ich zum Arzt, weil ich krank bin. Trong mệnh đề với \"weil\", động từ chia đứng cuối.",
+        "type": "curated_german",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Chữ OCR trên ảnh bài tập: She don't know the answer. Hãy sửa câu và nói rõ nguồn.",
+        "input": "",
+        "output": "Câu trong ảnh nên viết: She doesn't know the answer. Với \"she\" ở hiện tại đơn, dùng \"doesn't\". Mình đang dựa trên chữ OCR, chưa có âm thanh.",
+        "type": "curated_ocr",
+        "modality": "image_ocr",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Chữ OCR trên ảnh bài tập: I has a pen. Hãy sửa câu.",
+        "input": "",
+        "output": "Câu trong ảnh nên viết: I have a pen. Chủ ngữ \"I\" đi với \"have\".",
+        "type": "curated_ocr",
+        "modality": "image_ocr",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Chữ OCR trên ảnh bài tập: We was tired after class.",
+        "input": "",
+        "output": "Câu đúng: We were tired after class. \"We\" dùng \"were\" ở quá khứ.",
+        "type": "curated_ocr",
+        "modality": "image_ocr",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Chữ OCR trên ảnh bài tập: He go to work every day.",
+        "input": "",
+        "output": "Câu đúng: He goes to work every day. Hiện tại đơn với \"he\" thêm \"-es\" vào \"go\".",
+        "type": "curated_ocr",
+        "modality": "image_ocr",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Chữ OCR trên ảnh bài tập: I am more happier now.",
+        "input": "",
+        "output": "Câu đúng: I am happier now. Không dùng đồng thời \"more\" và \"-er\".",
+        "type": "curated_ocr",
+        "modality": "image_ocr",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Chữ OCR trên ảnh bài tập: Wir gehen morgen kino.",
+        "input": "",
+        "output": "Câu đúng: Wir gehen morgen ins Kino. Cụm tự nhiên là \"ins Kino gehen\".",
+        "type": "curated_ocr",
+        "modality": "image_ocr",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Chữ OCR trên ảnh bài tập: Ich habe eine Bruder.",
+        "input": "",
+        "output": "Câu đúng: Ich habe einen Bruder. \"Bruder\" giống đực ở Akkusativ.",
+        "type": "curated_ocr",
+        "modality": "image_ocr",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Chữ OCR trên ảnh bài tập: Ich gehe mit mein Freund.",
+        "input": "",
+        "output": "Câu đúng: Ich gehe mit meinem Freund. Sau \"mit\" dùng Dativ.",
+        "type": "curated_ocr",
+        "modality": "image_ocr",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Ảnh mờ, OCR chỉ đọc được: I ... school. Hãy giải bài.",
+        "input": "",
+        "output": "Mình chỉ đọc rõ \"I\" và \"school\"; phần giữa bị mờ nên chưa thể điền chắc chắn. Bạn chụp lại phần câu này rõ hơn nhé.",
+        "type": "curated_ocr",
+        "modality": "image_ocr",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Ảnh bị cắt, OCR đọc được: Weil ich ... Hãy dịch cả câu.",
+        "input": "",
+        "output": "Ảnh chỉ hiện \"Weil ich ...\", chưa đủ để dịch cả câu. Bạn gửi ảnh đầy đủ và rõ chữ hơn nhé.",
+        "type": "curated_ocr",
+        "modality": "image_ocr",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Ảnh bài tập có OCR: 1) I goed home. 2) She is happy. Sửa từng câu.",
+        "input": "",
+        "output": "1) I went home. \"Go\" ở quá khứ là \"went\". 2) She is happy. Câu thứ hai đã đúng.",
+        "type": "curated_ocr",
+        "modality": "image_ocr",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Ảnh bài tập có OCR: 1) Ich bin müde. 2) Ich habe ein Buch. Kiểm tra.",
+        "input": "",
+        "output": "Cả hai câu đều đúng: \"Ich bin müde\" nghĩa là tôi mệt; \"Ich habe ein Buch\" nghĩa là tôi có một quyển sách.",
+        "type": "curated_ocr",
+        "modality": "image_ocr",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Viết email tiếng Anh ngắn xin dời lịch phỏng vấn sang thứ Sáu, giọng lịch sự.",
+        "input": "",
+        "output": "Subject: Request to Reschedule Interview. Dear Hiring Team, Thank you for the invitation. Would it be possible to move our interview to Friday? I apologize for any inconvenience. Best regards, [Your Name].",
+        "type": "curated_writing",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa email: Dear sir, I want change meeting tomorrow. Thanks.",
+        "input": "",
+        "output": "Bản lịch sự hơn: Dear Sir or Madam, Could we reschedule tomorrow's meeting? Thank you for your understanding. Best regards, [Your Name].",
+        "type": "curated_writing",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Viết 2 câu tiếng Đức giới thiệu bản thân ở trình độ A1.",
+        "input": "",
+        "output": "Ich heiße Lan. Ich komme aus Vietnam. Nghĩa: Tôi tên Lan. Tôi đến từ Việt Nam.",
+        "type": "curated_writing",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Viết tin nhắn tiếng Anh hỏi khách sạn còn phòng đôi cuối tuần không.",
+        "input": "",
+        "output": "Hello, do you have a double room available this weekend? Could you tell me the price per night? Thank you.",
+        "type": "curated_writing",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Sửa đoạn: I living in Hanoi. I work in hotel since 2022.",
+        "input": "",
+        "output": "Đoạn đúng: I live in Hanoi. I have worked at a hotel since 2022. \"Live\" dùng hiện tại đơn cho nơi ở; \"since 2022\" phù hợp hiện tại hoàn thành.",
+        "type": "curated_writing",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Giúp tôi viết lời xin lỗi lịch sự bằng tiếng Đức vì đến muộn.",
+        "input": "",
+        "output": "Es tut mir leid, dass ich zu spät komme. Nghĩa: Tôi xin lỗi vì đến muộn.",
+        "type": "curated_writing",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Đọc câu \"The library closes at six on Fridays.\" Thư viện đóng lúc mấy giờ vào thứ Sáu?",
+        "input": "",
+        "output": "Thư viện đóng lúc 6 giờ vào thứ Sáu. Cụm \"at six\" cho biết giờ đóng cửa.",
+        "type": "curated_reading",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Đọc câu \"Maria missed the train because she woke up late.\" Vì sao Maria lỡ tàu?",
+        "input": "",
+        "output": "Vì cô ấy dậy muộn. \"Because\" nêu nguyên nhân trong câu.",
+        "type": "curated_reading",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Đọc câu \"The museum is closed on Mondays but open on Sundays.\" Chủ nhật bảo tàng có mở không?",
+        "input": "",
+        "output": "Có. Câu nói bảo tàng mở vào Chủ nhật và đóng vào thứ Hai.",
+        "type": "curated_reading",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Đọc câu \"Bitte bringen Sie Ihren Reisepass mit.\" Người đọc cần mang gì?",
+        "input": "",
+        "output": "Cần mang hộ chiếu. \"Reisepass\" nghĩa là hộ chiếu.",
+        "type": "curated_reading",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Đọc câu \"Der Zug fährt um 8 Uhr ab.\" Tàu rời ga lúc mấy giờ?",
+        "input": "",
+        "output": "Tàu rời ga lúc 8 giờ. \"Fährt ... ab\" là động từ tách \"abfahren\".",
+        "type": "curated_reading",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Đọc câu \"Das Zimmer ist ab 15 Uhr verfügbar.\" Phòng có thể nhận từ mấy giờ?",
+        "input": "",
+        "output": "Có thể nhận từ 15 giờ. \"Ab\" ở đây nghĩa là \"từ\".",
+        "type": "curated_reading",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Tập hội thoại tiếng Anh: tôi vừa nói \"I want book a room\". Hãy đáp và sửa ngắn.",
+        "input": "",
+        "output": "Bạn có thể nói \"I want to book a room\" hoặc lịch sự hơn \"I'd like to book a room\". Bạn muốn luyện câu hỏi về ngày nhận phòng tiếp không?",
+        "type": "curated_speaking",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Tập hội thoại tiếng Đức: tôi nói \"Ich möchte Kaffee\". Câu này dùng được không?",
+        "input": "",
+        "output": "Dùng được trong ngữ cảnh gọi đồ, nhưng tự nhiên hơn là \"Ich möchte einen Kaffee, bitte.\" Bạn muốn thử gọi thêm một món nữa không?",
+        "type": "curated_speaking",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Đóng vai nhân viên lễ tân tiếng Anh, hỏi tôi một câu đơn giản về đặt phòng.",
+        "input": "",
+        "output": "Welcome! Do you have a reservation? (Chào mừng! Bạn đã đặt phòng trước chưa?)",
+        "type": "curated_speaking",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Đóng vai nhân viên nhà ga tiếng Đức, hỏi tôi cần đi đâu.",
+        "input": "",
+        "output": "Guten Tag! Wohin möchten Sie fahren? (Xin chào! Bạn muốn đi đâu?)",
+        "type": "curated_speaking",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Tôi chưa gửi giọng nói, chỉ gõ \"thought\". Chấm điểm phát âm cho tôi.",
+        "input": "",
+        "output": "Mình chưa có âm thanh nên không thể chấm phát âm. Bạn gửi bản ghi âm để công cụ chấm phát âm đánh giá nhé.",
+        "type": "curated_speaking",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Ảnh ghi từ \"world\". Chấm phát âm của tôi từ ảnh này.",
+        "input": "",
+        "output": "Ảnh chỉ cho thấy chữ \"world\", không cho biết cách bạn phát âm. Bạn gửi bản ghi âm nếu muốn chấm phát âm nhé.",
+        "type": "curated_speaking",
+        "modality": "image_ocr",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Giải thích khác nhau giữa \"few\" và \"a few\" với ví dụ.",
+        "input": "",
+        "output": "\"Few\" nhấn mạnh số lượng ít, gần như không đủ; \"a few\" nghĩa là có một ít. Ví dụ: I have few friends here (rất ít bạn); I have a few friends here (có vài người bạn).",
+        "type": "curated_grammar",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Giải thích khác nhau giữa \"much\" và \"many\".",
+        "input": "",
+        "output": "\"Much\" đi với danh từ không đếm được, như \"water\"; \"many\" đi với danh từ số nhiều đếm được, như \"books\".",
+        "type": "curated_grammar",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Giải thích \"used to\" và \"be used to\".",
+        "input": "",
+        "output": "\"Used to + động từ nguyên mẫu\" nói thói quen cũ: I used to swim. \"Be used to + danh từ/V-ing\" nghĩa là đã quen: I am used to swimming.",
+        "type": "curated_grammar",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Giải thích khi nào dùng \"nicht\" và \"kein\".",
+        "input": "",
+        "output": "\"Kein\" phủ định danh từ không có mạo từ xác định: Ich habe kein Auto. \"Nicht\" phủ định động từ, tính từ hoặc thành phần khác: Ich komme heute nicht.",
+        "type": "curated_german",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Giải thích \"seit\" và \"vor\" trong tiếng Đức.",
+        "input": "",
+        "output": "\"Seit\" chỉ việc bắt đầu trong quá khứ và còn tiếp diễn: Ich lerne seit einem Jahr Deutsch. \"Vor\" chỉ thời điểm cách đây: Vor einem Jahr begann ich Deutsch zu lernen.",
+        "type": "curated_german",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Phân biệt \"kennen\" và \"wissen\".",
+        "input": "",
+        "output": "\"Kennen\" dùng với người hoặc sự vật quen biết: Ich kenne Anna. \"Wissen\" dùng với thông tin/mệnh đề: Ich weiß, dass sie hier wohnt.",
+        "type": "curated_german",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Tôi viết \"I look forward to hear from you\" ở cuối email. Sửa giúp.",
+        "input": "",
+        "output": "Câu đúng: I look forward to hearing from you. Sau \"look forward to\" dùng danh động từ \"hearing\".",
+        "type": "curated_writing",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "Đọc câu \"If it rains, the match will be canceled.\" Trận đấu chắc chắn bị hủy chưa?",
+        "input": "",
+        "output": "Chưa. Trận đấu chỉ bị hủy nếu trời mưa; đây là điều kiện, không phải việc đã xảy ra.",
+        "type": "curated_reading",
+        "modality": "text",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "OCR đọc được \"Ich habe eine Katze\". Câu này đúng không?",
+        "input": "",
+        "output": "Đúng. \"Katze\" giống cái, ở Akkusativ dùng \"eine\" trong câu \"Ich habe eine Katze\".",
+        "type": "curated_ocr",
+        "modality": "image_ocr",
+        "source": "human_curated_2026_12_13"
+    },
+    {
+        "instruction": "OCR đọc được \"She has lived here for five years\". Giải thích \"for\".",
+        "input": "",
+        "output": "\"For five years\" chỉ khoảng thời gian 5 năm. Câu dùng hiện tại hoàn thành để nói việc sống ở đây bắt đầu trước đây và còn tiếp diễn.",
+        "type": "curated_ocr",
+        "modality": "image_ocr",
+        "source": "human_curated_2026_12_13"
     }
 ]

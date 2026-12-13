@@ -19,7 +19,9 @@ from __future__ import annotations
 import argparse
 import asyncio
 import os
+import re
 import sys
+from pathlib import Path
 
 import torch
 import yaml
@@ -37,10 +39,10 @@ except ImportError:
 
 class VoiceTutor:
     def __init__(self, *, ensure_tts: bool = True, ensure_stt: bool = True, download: bool = True):
-        with open("config.yaml", "r", encoding="utf-8") as f:
+        with open(Path(__file__).with_name("config.yaml"), "r", encoding="utf-8") as f:
             self.config = yaml.safe_load(f)
 
-        self.model_path = self.config["model"]["output_dir"]
+        self.model_path = Path(__file__).parent / self.config["model"]["output_dir"]
         self.stt_model_name = self.config["voice"].get("stt_model", phowhisper.MODEL_ID)
         self.default_voice = self.config["voice"].get("default_voice", "Adam")
         self.tts_model = self.config["voice"].get("tts_model", vieneu_tts.MODEL_ID)
@@ -75,23 +77,21 @@ class VoiceTutor:
         print(f"STT ready: {self.stt_model_name} cache={self.stt_local_dir or 'hub'}")
 
         print("Loading LLM Model...")
-        try:
-            self.tokenizer = AutoTokenizer.from_pretrained(self.model_path)
-            self.model = AutoModelForCausalLM.from_pretrained(
-                self.model_path,
-                torch_dtype=torch.float16,
-                device_map="auto",
-            )
-        except Exception as e:
-            print(f"Error loading local model from {self.model_path}: {e}")
-            print("Loading base model from config id instead...")
-            model_id = self.config["model"]["id"]
-            self.tokenizer = AutoTokenizer.from_pretrained(model_id)
-            self.model = AutoModelForCausalLM.from_pretrained(
-                model_id,
-                torch_dtype=torch.float16,
-                device_map="auto",
-            )
+        model_id = self.config["model"]["id"]
+        self.tokenizer = AutoTokenizer.from_pretrained(
+            self.model_path if (self.model_path / "tokenizer_config.json").is_file() else model_id
+        )
+        base_model = AutoModelForCausalLM.from_pretrained(
+            model_id, torch_dtype=torch.float16, device_map="auto"
+        )
+        if (self.model_path / "adapter_config.json").is_file():
+            from peft import PeftModel
+
+            self.model = PeftModel.from_pretrained(base_model, self.model_path)
+            print(f"Loaded Denglish adapter from {self.model_path}")
+        else:
+            self.model = base_model
+            print(f"Denglish adapter absent at {self.model_path}; running base model")
 
     def mount_tts_model(self, *, download: bool = True) -> str:
         """Download pnnbao-ump/VieNeu-TTS-v3-Turbo onto the RunPod volume and reuse it."""
@@ -119,13 +119,39 @@ class VoiceTutor:
         print(f"[voice_assistant] PhoWhisper mounted at {path} (repo={self.stt_model_name})")
         return path
 
-    def transcribe(self, audio_path):
-        result = phowhisper.transcribe(audio_path, language="vi")
-        return result.get("text") or "", result.get("language") or "vi"
+    def transcribe(self, audio_path, language="auto"):
+        # PhoWhisper is Vietnamese-focused. Use multilingual Whisper for the
+        # English/German speaking exercises rather than forcing Vietnamese.
+        if language == "vi":
+            result = phowhisper.transcribe(audio_path, language="vi")
+            return result.get("text") or "", "vi"
+        from faster_whisper import WhisperModel
+
+        if not hasattr(self, "_multilingual_stt"):
+            self._multilingual_stt = WhisperModel(
+                self.config["voice"].get("multilingual_stt_model", "large-v3-turbo"),
+                device="cuda" if torch.cuda.is_available() else "cpu",
+                compute_type="float16" if torch.cuda.is_available() else "int8",
+            )
+        segments, info = self._multilingual_stt.transcribe(
+            audio_path, language=None if language == "auto" else language,
+            beam_size=5, vad_filter=True,
+        )
+        return " ".join(segment.text.strip() for segment in segments).strip(), info.language
+
+    def assess_pronunciation(self, audio_path, reference_text, language):
+        """Delegate audio scoring; no score is inferred from the transcript."""
+        from pronunciation_subagent import assess
+
+        return assess(audio_path, reference_text, language)
 
     def preprocess_image(self, img):
+        img = ImageOps.exif_transpose(img)
         if self.vision_preprocessing.get("grayscale", False):
-            img = ImageOps.grayscale(img)
+            img = ImageOps.autocontrast(ImageOps.grayscale(img))
+        if img.width < 1600:
+            factor = min(2, 1600 / max(1, img.width))
+            img = img.resize((round(img.width * factor), round(img.height * factor)))
         if self.vision_preprocessing.get("threshold", False):
             img = img.point(lambda p: 255 if p > 128 else 0)
         return img
@@ -137,11 +163,26 @@ class VoiceTutor:
             print("pytesseract not installed")
             return ""
         try:
-            img = Image.open(image_path)
-            img = self.preprocess_image(img)
-            text_from_image = pytesseract.image_to_string(img, lang=self.ocr_lang)
-            print(f"Text extracted from image: {text_from_image.strip()}")
-            return text_from_image.strip()
+            with Image.open(image_path) as source:
+                original = ImageOps.exif_transpose(source).convert("RGB")
+                variants = [original, self.preprocess_image(original)]
+            best_text, best_score = "", -1
+            # OCR language packs vary by host. English/German fallback keeps
+            # exercises usable if the Vietnamese pack is unavailable.
+            for lang in dict.fromkeys((self.ocr_lang, "eng+deu", "eng")):
+                for variant in variants:
+                    try:
+                        data = pytesseract.image_to_data(
+                            variant, lang=lang, output_type=pytesseract.Output.DICT)
+                    except Exception:
+                        continue
+                    words = [(str(word).strip(), float(conf)) for word, conf in
+                             zip(data["text"], data["conf"]) if str(word).strip() and float(conf) >= 30]
+                    text = " ".join(word for word, _ in words)
+                    score = sum(conf for _, conf in words)
+                    if score > best_score:
+                        best_text, best_score = text, score
+            return best_text.strip() if len(best_text.strip()) >= 3 else ""
         except Exception as e:
             print(f"Error processing image with OCR: {e}")
             return ""
@@ -149,13 +190,18 @@ class VoiceTutor:
     def generate_response(self, text_input, lang, image_text=""):
         system_prompt = (
             "You are a helpful English and German tutor. "
-            "If the user makes a mistake in grammar or pronunciation, explain it kindly in Vietnamese. "
+            "Explain grammar kindly in Vietnamese. Never score pronunciation from a transcript; "
+            "a separate audio pronunciation assessor handles that task. "
             "Always encourage the user to practice more. "
         )
         full_input = text_input
         if image_text:
+            system_prompt += (
+                "The input is OCR text from an image, not audio. Never claim that the machine "
+                "misheard a word or inferred a pronunciation. If OCR is unclear, say so."
+            )
             analysis_request = self.analysis_prompt_template.format(text=image_text)
-            full_input = f"{analysis_request}\n\nUser question: {text_input}"
+            full_input = analysis_request + (f"\n\nUser question: {text_input}" if text_input else "")
         messages = [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": full_input},
@@ -163,11 +209,15 @@ class VoiceTutor:
         prompt = self.tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
         inputs = self.tokenizer(prompt, return_tensors="pt").to(self.model.device)
         outputs = self.model.generate(**inputs, max_new_tokens=512)
-        response = self.tokenizer.decode(outputs[0], skip_special_tokens=True)
-        if "assistant" in response:
-            response = response.split("assistant")[-1].strip()
-        elif "Assistant:" in response:
-            response = response.split("Assistant:")[-1].strip()
+        response_tokens = outputs[0][inputs["input_ids"].shape[-1]:]
+        response = self.tokenizer.decode(response_tokens, skip_special_tokens=True).strip()
+        if image_text:
+            # Older adapters were trained on synthetic STT corrections. Do not
+            # present their auditory claims as evidence about an uploaded image.
+            response = re.sub(r"\s*\(Máy nghe nhầm[^)]*\)", "", response, flags=re.I)
+            response = re.sub(r"(?:^|\n)\s*Máy nghe nhầm[^\n]*", "", response, flags=re.I).strip()
+            if not response:
+                response = "Mình chưa đọc được nội dung ảnh đủ rõ để sửa chính xác. Bạn vui lòng chụp lại ảnh rõ hơn nhé."
         return response
 
     async def speak(self, text, output_path="response.wav", voice="", ref_audio=""):
@@ -241,7 +291,7 @@ async def main():
 
     if os.path.exists(audio_input):
         print("Transcribing audio...")
-        user_text, user_lang = tutor.transcribe(audio_input)
+        user_text, user_lang = tutor.transcribe(audio_input, language="auto")
         print(f"User said ({user_lang}): {user_text}")
 
     image_text_content = ""
@@ -249,7 +299,9 @@ async def main():
         print("Processing image with OCR...")
         image_text_content = tutor.process_image(image_input)
 
-    if user_text or image_text_content:
+    if os.path.exists(image_input) and not image_text_content and not user_text:
+        print("Không đọc được chữ trong ảnh. Bạn vui lòng chụp lại ảnh rõ và đủ sáng.")
+    elif user_text or image_text_content:
         print("Generating response...")
         response = tutor.generate_response(user_text, user_lang, image_text_content)
         print(f"Assistant: {response}")
