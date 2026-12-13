@@ -202,6 +202,8 @@ python data_preparation1.py --approved-jsonl processed_dataset/hotel-demo.jsonl 
 python train.py --project hotel-agent --demo
 ```
 
+Trên pod, có thể chạy cả ba bước bằng `bash run_demo_hotel.sh`.
+
 Kiểm tra `outputs/hotel-agent-demo/training_manifest.json` có
 `"demo_only": true`, rồi đánh giá thủ công bằng tình huống mới trước khi dùng.
 `upload_hf.py` từ chối adapter demo dù có `--confirm-upload`.
