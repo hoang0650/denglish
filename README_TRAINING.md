@@ -93,9 +93,70 @@ Adapter ở `outputs/hotel-agent`, base mặc định `Qwen/Qwen3-8B`. Cần ít
 được xác nhận giá, phòng trống, trạng thái cọc và booking sau khi công cụ thật
 trả kết quả; fine-tune không thay thế các tool gọi API đó.
 
-## 4. Model chấm phát âm riêng
+## 4. Xuất GGUF cho CPU: Denglish tutor và hotel-agent
 
-### 4.1. Nếu có audio người học và điểm chấm thật
+Hai model này là **LoRA adapter**, nên cần ghép adapter với base model đầy đủ
+trước khi chuyển sang GGUF. `build_and_push_gguf.py` hỗ trợ cả hai project;
+dù tên file cũ có chữ “push”, script **chỉ tạo file cục bộ**, không tự upload
+Hugging Face. Model chấm phát âm không nằm trong pipeline GGUF này.
+
+Chuẩn bị [llama.cpp](https://github.com/ggml-org/llama.cpp) trong thư mục
+`../llama.cpp` (hoặc truyền đường dẫn khác qua `--llama-cpp-dir`):
+
+```bash
+git clone https://github.com/ggml-org/llama.cpp ../llama.cpp
+python -m pip install -r ../llama.cpp/requirements.txt
+cmake -S ../llama.cpp -B ../llama.cpp/build -DGGML_CUDA=OFF
+cmake --build ../llama.cpp/build --config Release -j 8
+```
+
+Sau khi train xong và có adapter trong `outputs/denglish` và
+`outputs/hotel-agent`, kiểm tra rồi build cả hai:
+
+```bash
+python build_and_push_gguf.py --project all --llama-cpp-dir ../llama.cpp --dry-run
+python build_and_push_gguf.py --project all --llama-cpp-dir ../llama.cpp
+```
+
+Chạy riêng từng model cũng được: `--project denglish` hoặc
+`--project hotel-agent`. Nếu adapter không nằm trong `outputs/<project>`, script
+tự tải adapter từ repo Hugging Face ghi trong `train.py` khi build; chế độ
+`--dry-run` cần adapter đã có cục bộ và **không tải qua mạng**. Có thể chỉ định
+`--adapter-dir /path/to/adapter` hoặc một repo ID khác. Để chọn lượng tử hóa
+khác, dùng `--quant Q5_K_M` hoặc `--quant Q8_0`; mặc định là `Q4_K_M`.
+
+Script kiểm tra `adapter_config.json`, loại LoRA, base model trong manifest,
+ghép bằng `merge_and_unload(safe_merge=True)`, xuất GGUF F16, lượng tử hóa và
+chạy thử 16 token bằng `llama-cli -cnv -st -ngl 0` trên **CPU**. Kết quả:
+
+```text
+outputs/gguf/denglish/Denglish-8B-Instruct-Q4_K_M.gguf
+outputs/gguf/hotel-agent/hotel-agent-8B-Q4_K_M.gguf
+```
+
+Mỗi thư mục còn có `merged-hf/`, file F16 trung gian và
+`gguf_build_manifest.json` (base, kiểu lượng tử, SHA-256, kết quả smoke test).
+Chuẩn bị nhiều chục GB dung lượng trống cho **mỗi** model trong lúc build và
+đủ RAM hoặc VRAM để ghép model 8B. Nếu train lại, dùng `--output-root` mới;
+script không ghi đè output cũ.
+
+Ví dụ chạy GGUF trên máy chỉ có CPU:
+
+```bash
+../llama.cpp/build/bin/llama-cli -m outputs/gguf/denglish/Denglish-8B-Instruct-Q4_K_M.gguf -p "Giải thích câu: She go yesterday" -cnv -st -n 128 -ngl 0 -t 4
+../llama.cpp/build/bin/llama-cli -m outputs/gguf/hotel-agent/hotel-agent-8B-Q4_K_M.gguf -p "Tôi cần phòng cho hai người" -cnv -st -n 128 -ngl 0 -t 4
+```
+
+GGUF chỉ chạy **LLM văn bản** trên CPU; OCR, nhận dạng giọng nói, tạo giọng và
+tool tra giá/phòng/đặt phòng vẫn là các thành phần riêng. Khi phân phối GGUF,
+rà giấy phép của base model: Denglish dùng
+[Llama 3](https://huggingface.co/unsloth/llama-3-8b-Instruct), hotel-agent dùng
+[Qwen3-8B](https://huggingface.co/Qwen/Qwen3-8B), và giữ phần thông báo bản
+quyền cần thiết. Build GGUF không tự thay đổi model đang chạy production.
+
+## 5. Model chấm phát âm riêng
+
+### 5.1. Nếu có audio người học và điểm chấm thật
 
 Mỗi file WAV/FLAC dài 0,5–20 giây, mono/stereo, 8–48 kHz. Tạo `labels.jsonl`
 cùng thư mục với các file audio:
@@ -127,7 +188,7 @@ Khi train lại, chọn thư mục output mới bằng `--output` vì script b�
 đã tồn tại. Dùng cùng đường dẫn đó với `predict_pronunciation.py --bundle` và
 `upload_pronunciation_hf.py --folder`.
 
-### 4.2. Nếu chưa có audio hoặc nhãn
+### 5.2. Nếu chưa có audio hoặc nhãn
 
 Có thể khởi tạo **model tiếng Anh thử nghiệm** từ
 [Speechocean762/OpenSLR SLR101](https://www.openslr.org/101/): 5.000 câu do
@@ -148,7 +209,7 @@ cùng model. Người nói trong tập này có tiếng mẹ đẻ là tiếng T
 hiển thị điểm cho học viên Việt Nam hoặc chấm tiếng Đức, cần thu âm có đồng ý
 sử dụng, chấm tay và kiểm tra trên một tập người nói độc lập tương ứng.
 
-## 5. Kiểm tra trước khi phát hành
+## 6. Kiểm tra trước khi phát hành
 
 - Xem `training_manifest.json` trong thư mục output; xác nhận base model,
   kích thước tập train/eval và điểm MAE (với model phát âm).
