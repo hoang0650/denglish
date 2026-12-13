@@ -82,7 +82,7 @@ def gguf_card(manifest: dict, repo_id: str) -> str:
                   "Keep this repo private and never use generated prices or availability without authenticated tools."
                   if demo else "Text tutor only. OCR, STT, TTS and pronunciation scoring need separate components.")
     return f"""---
-language: [vi, en]
+language: [{"vi, en" if demo else "vi, en, de"}]
 pipeline_tag: text-generation
 library_name: gguf
 base_model: {base}

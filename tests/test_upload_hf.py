@@ -9,6 +9,8 @@ from pathlib import Path
 from upload_hf import upload, upload_files
 from model_cards import adapter_card
 from upload_gguf_hf import upload as upload_gguf
+from build_and_push_gguf import inspect_adapter
+from model_cards import gguf_card
 
 
 class UploadFilesTest(unittest.TestCase):
@@ -75,6 +77,32 @@ class UploadFilesTest(unittest.TestCase):
             (folder / "gguf_build_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
             with self.assertRaises(ValueError):
                 upload_gguf(folder)
+
+    def test_gguf_build_accepts_legacy_adapter_manifest_but_rejects_full_model(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            (folder / "adapter_config.json").write_text(json.dumps({
+                "peft_type": "LORA", "base_model_name_or_path": "unsloth/llama-3-8b-Instruct",
+            }), encoding="utf-8")
+            (folder / "adapter_model.safetensors").write_bytes(b"adapter")
+            manifest_path = folder / "training_manifest.json"
+            manifest = {"project": "denglish", "base_model": "unsloth/llama-3-8b-Instruct"}
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            self.assertEqual(inspect_adapter(folder, "denglish")["merge_base"],
+                             "unsloth/llama-3-8b-Instruct")
+            manifest["adapter_only"] = False
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                inspect_adapter(folder, "denglish")
+
+    def test_gguf_card_lists_denglish_languages(self):
+        card = gguf_card({
+            "project": "denglish", "demo_only": False,
+            "merge_base": "unsloth/llama-3-8b-Instruct", "quantization": "Q4_K_M",
+            "gguf_file": "Denglish-8B-Instruct-Q4_K_M.gguf", "sha256": "0" * 64,
+            "cpu_smoke_test": "passed",
+        }, "phgrouptechs/Denglish-8B-Instruct-GGUF")
+        self.assertIn("language: [vi, en, de]", card)
 
 
 if __name__ == "__main__":

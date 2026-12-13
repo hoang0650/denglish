@@ -35,7 +35,7 @@ def inspect_adapter(folder: Path, project: str) -> dict:
         raise ValueError("Only LoRA adapters can be merged by this script")
     manifest_file = folder / "training_manifest.json"
     manifest = json.loads(manifest_file.read_text(encoding="utf-8")) if manifest_file.is_file() else {}
-    if manifest and (manifest.get("project") != project or manifest.get("adapter_only") is not True):
+    if manifest and (manifest.get("project") != project or manifest.get("adapter_only") is False):
         raise ValueError("Training manifest does not match requested project/adapter")
     adapter_base = str(config.get("base_model_name_or_path") or "")
     training_base = str(manifest.get("base_model") or adapter_base)
@@ -142,7 +142,7 @@ def build(project: str, adapter: str | None, llama_cpp: Path, output_root: Path,
     assert_gguf(gguf_file)
     prompt = "Xin chào, tôi muốn luyện tiếng Anh." if project == "denglish" else "Tôi muốn hỏi phòng cho hai người."
     subprocess.run([str(client), "-m", str(gguf_file), "-p", prompt,
-                    "-cnv", "-st", "-n", "16", "-ngl", "0", "-t", "4"],
+                    "-n", "16", "-ngl", "0", "-t", "4"],
                    check=True, timeout=600)
     (target / "gguf_build_manifest.json").write_text(json.dumps({
         "project": project, "adapter": str(folder), "training_base": adapter_info["training_base"],
