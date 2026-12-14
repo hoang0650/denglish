@@ -105,12 +105,22 @@ def normalize_converter_tokenizer(merged_dir: Path) -> None:
     """
     config_path = merged_dir / "tokenizer_config.json"
     config = json.loads(config_path.read_text(encoding="utf-8"))
-    if config.get("tokenizer_class") != "TokenizersBackend":
-        return
-    if not (merged_dir / "tokenizer.json").is_file():
-        raise FileNotFoundError("Fast tokenizer.json is required for GGUF conversion")
-    config["tokenizer_class"] = "PreTrainedTokenizerFast"
-    config_path.write_text(json.dumps(config, ensure_ascii=False, indent=2), encoding="utf-8")
+    changed = False
+    if config.get("tokenizer_class") == "TokenizersBackend":
+        if not (merged_dir / "tokenizer.json").is_file():
+            raise FileNotFoundError("Fast tokenizer.json is required for GGUF conversion")
+        config["tokenizer_class"] = "PreTrainedTokenizerFast"
+        changed = True
+    # Transformers 5 writes Qwen's extra_special_tokens as a list, whereas
+    # llama.cpp's supported Transformers 4 tokenizer expects a mapping.
+    # The tokens remain in tokenizer.json and are still exported to GGUF.
+    if isinstance(config.get("extra_special_tokens"), list):
+        if not (merged_dir / "tokenizer.json").is_file():
+            raise FileNotFoundError("tokenizer.json is required for GGUF conversion")
+        config["extra_special_tokens"] = {}
+        changed = True
+    if changed:
+        config_path.write_text(json.dumps(config, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def build(project: str, adapter: str | None, llama_cpp: Path, output_root: Path,

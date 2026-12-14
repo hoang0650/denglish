@@ -128,6 +128,19 @@ class UploadFilesTest(unittest.TestCase):
             self.assertEqual(data["tokenizer_class"], "PreTrainedTokenizerFast")
             self.assertEqual(data["eos_token"], "<|eot_id|>")
 
+    def test_gguf_converter_accepts_qwen_special_token_list(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            (folder / "tokenizer.json").write_text("{}", encoding="utf-8")
+            config = folder / "tokenizer_config.json"
+            config.write_text(json.dumps({"tokenizer_class": "Qwen2Tokenizer",
+                                          "extra_special_tokens": ["<|im_start|>", "<|im_end|>"]}),
+                              encoding="utf-8")
+            normalize_converter_tokenizer(folder)
+            data = json.loads(config.read_text(encoding="utf-8"))
+            self.assertEqual(data["tokenizer_class"], "Qwen2Tokenizer")
+            self.assertEqual(data["extra_special_tokens"], {})
+
     def test_gguf_card_lists_denglish_languages(self):
         card = gguf_card({
             "project": "denglish", "demo_only": False,
