@@ -324,6 +324,82 @@ Denglish GGUF vào `phgrouptechs/Denglish-8B-Instruct-GGUF`; hotel-agent demo
 GGUF vào repo **riêng tư** `phgrouptechs/hotel-agent-demo-GGUF`. Script không
 tải F16 hoặc `merged-hf/`; trên Hub chỉ có Q4, model card và manifest checksum.
 
+### Tiếp tục trên pod RunPod đã build xong (14/12/2026)
+
+Nếu đang dùng pod có thư mục `/workspace/denglish/outputs/gguf/hotel-agent-demo`,
+**không train hoặc build lại**. Bản Q4 hiện đã vượt smoke test CPU; manifest
+ghi SHA-256 `4f9101574b9667af95e92236f5cba1f83e81040b9647d9d199f083eafe1f33e1`.
+Chạy trong terminal của **chính pod này**:
+
+```bash
+cd /workspace/denglish
+git pull --ff-only
+python -m pip install -r requirements.training.txt
+python - <<'PY'
+import hashlib, json
+from pathlib import Path
+folder = Path('outputs/gguf/hotel-agent-demo')
+manifest = json.loads((folder / 'gguf_build_manifest.json').read_text())
+artifact = folder / manifest['gguf_file']
+assert manifest['project'] == 'hotel-agent' and manifest['demo_only'] is True
+assert manifest['cpu_smoke_test'] == 'passed' and artifact.is_file()
+digest = hashlib.file_digest(artifact.open('rb'), 'sha256').hexdigest()
+assert digest == manifest['sha256'], 'GGUF không khớp SHA-256'
+print('GGUF sẵn sàng:', artifact.name, digest)
+PY
+python upload_gguf_hf.py --folder outputs/gguf/hotel-agent-demo
+```
+
+Lệnh cuối ở trên là **dry run**. Uploader hiện đọc biến môi trường `HF_TOKEN`;
+`hf auth login` một mình **không** cấp token cho script. Trên Hugging Face,
+tạo token có quyền ghi model trong namespace `phgrouptechs` **và quyền tạo repo**
+`phgrouptechs/hotel-agent-demo-GGUF` nếu repo chưa tồn tại. Không dùng token
+chỉ có quyền `READ`. Nhập token tại prompt ẩn trong terminal; đừng chép token
+vào lệnh, file, ảnh chụp màn hình hoặc chat:
+
+```bash
+read -r -s -p 'HF write token: ' HF_TOKEN; printf '\n'; export HF_TOKEN
+python - <<'PY'
+import os
+from huggingface_hub import HfApi
+print('Hugging Face account:', HfApi(token=os.environ['HF_TOKEN']).whoami()['name'])
+PY
+python upload_gguf_hf.py --folder outputs/gguf/hotel-agent-demo --confirm-upload
+```
+
+Upload có thể mất nhiều phút vì file Q4 gần 5 GB. Nếu kết nối ngắt sau khi
+upload file nhưng trước model card hoặc manifest, chạy lại **cùng lệnh**; script
+kiểm tra SHA-256 cục bộ và gửi lại các thành phần. Không tải F16 15 GB.
+Xác nhận repo **private** có đủ file và checksum LFS trùng manifest:
+
+```bash
+python - <<'PY'
+import json, os
+from pathlib import Path
+from huggingface_hub import HfApi
+manifest = json.loads(Path('outputs/gguf/hotel-agent-demo/gguf_build_manifest.json').read_text())
+repo = HfApi(token=os.environ['HF_TOKEN']).model_info(
+    'phgrouptechs/hotel-agent-demo-GGUF', files_metadata=True)
+files = {item.rfilename: item for item in repo.siblings}
+required = {manifest['gguf_file'], 'README.md', 'gguf_build_manifest.json'}
+assert repo.private and required <= files.keys(), 'Repo thiếu file hoặc không private'
+lfs = files[manifest['gguf_file']].lfs
+remote_sha = lfs.get('sha256') if isinstance(lfs, dict) else getattr(lfs, 'sha256', None)
+if remote_sha:
+    assert remote_sha == manifest['sha256'], 'Checksum trên Hub không khớp'
+    print('Đã xác minh GGUF private và checksum trên Hugging Face')
+else:
+    print('Đã xác minh repo private và đủ file; Hub không trả checksum, cần kiểm tra thủ công')
+PY
+unset HF_TOKEN
+```
+
+Sau khi thấy thông báo xác minh, vào RunPod **Stop pod** để ngừng tiền thuê GPU;
+chỉ tắt tab terminal không dừng tính phí. Nếu chưa có token ghi, dừng pod trước
+khi chờ xử lý quyền truy cập; giữ volume `/workspace` để tiếp tục từ GGUF đã build.
+Khi khởi động lại pod, kiểm tra `test -f outputs/gguf/hotel-agent-demo/gguf_build_manifest.json`
+trước khi chạy upload, vì pod mới không tự có volume của pod cũ.
+
 Mỗi thư mục còn có `merged-hf/`, file F16 trung gian và
 `gguf_build_manifest.json` (base, kiểu lượng tử, SHA-256, kết quả smoke test).
 Chuẩn bị nhiều chục GB dung lượng trống cho **mỗi** model trong lúc build và
