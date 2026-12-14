@@ -333,8 +333,8 @@ script không ghi đè output cũ.
 Ví dụ chạy GGUF trên máy chỉ có CPU:
 
 ```bash
-../llama.cpp/build/bin/llama-cli -m outputs/gguf/denglish/Denglish-8B-Instruct-Q4_K_M.gguf -p "Giải thích câu: She go yesterday" -cnv -st -n 128 -ngl 0 -t 4
-../llama.cpp/build/bin/llama-cli -m outputs/gguf/hotel-agent-demo/hotel-agent-8B-DEMO-Q4_K_M.gguf -p "Tôi cần phòng cho hai người" -cnv -st -n 128 -ngl 0 -t 4
+../llama.cpp/build/bin/llama-cli -m outputs/gguf/denglish/Denglish-8B-Instruct-Q4_K_M.gguf -p "Giải thích câu: She go yesterday" -st -n 128 -ngl 0 -t 4
+../llama.cpp/build/bin/llama-cli -m outputs/gguf/hotel-agent-demo/hotel-agent-8B-DEMO-Q4_K_M.gguf -p "Tôi cần phòng cho hai người" -st -n 128 -ngl 0 -t 4
 ```
 
 GGUF chỉ chạy **LLM văn bản** trên CPU; OCR, nhận dạng giọng nói, tạo giọng và

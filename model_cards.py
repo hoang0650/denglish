@@ -113,12 +113,12 @@ tags: [gguf, cpu{', demo, sandbox, synthetic-data' if demo else ', language-tuto
 
 # {title} — GGUF
 
-Quantized CPU build of a LoRA adapter merged into `{base}`. Source adapter: `{manifest.get('adapter_repo', 'local reviewed artifact')}`. Quantization: `{manifest['quantization']}`. File: `{manifest['gguf_file']}`. SHA-256: `{manifest['sha256']}`. A local CPU smoke test is recorded as `{manifest['cpu_smoke_test']}`; this is not an accuracy evaluation.
+Quantized CPU build of a LoRA adapter merged into `{base}`. Source adapter: `{manifest.get('adapter_repo', 'local reviewed artifact')}`. Quantization: `{manifest['quantization']}`. File: `{manifest['gguf_file']}`. SHA-256: `{manifest['sha256']}`. A local CPU smoke test is recorded as `{manifest['cpu_smoke_test']}` ({manifest.get('cpu_smoke_provenance', 'build-time check')}); this is not an accuracy evaluation.
 
 {limitation}
 
 ```bash
-llama-cli -m {manifest['gguf_file']} -cnv -ngl 0
+llama-cli -m {manifest['gguf_file']} -p "Xin chào" -st -ngl 0
 ```
 
 The model outputs text. External OCR, speech and validated tool execution remain separate. Follow the base model's license and usage conditions. Repository: `{repo_id}`.

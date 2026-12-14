@@ -180,7 +180,8 @@ def build(project: str, adapter: str | None, llama_cpp: Path, output_root: Path,
         "merge_base": adapter_info["merge_base"], "quantization": quant,
         "demo_only": adapter_info["demo_only"],
         "gguf_file": gguf_file.name, "sha256": sha256(gguf_file),
-        "cpu_smoke_test": "passed", "llama_cpp": str(llama_cpp.resolve()),
+        "cpu_smoke_test": "passed", "cpu_smoke_provenance": "build-time llama-cli single-turn CPU run",
+        "llama_cpp": str(llama_cpp.resolve()),
     }, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"CPU GGUF ready: {gguf_file}")
     return gguf_file
