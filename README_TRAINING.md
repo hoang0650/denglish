@@ -302,7 +302,7 @@ khác, dùng `--quant Q5_K_M` hoặc `--quant Q8_0`; mặc định là `Q4_K_M`.
 
 Script kiểm tra `adapter_config.json`, loại LoRA, base model trong manifest,
 ghép bằng `merge_and_unload(safe_merge=True)`, xuất GGUF F16, lượng tử hóa và
-chạy thử 16 token bằng `llama-cli -ngl 0 -no-cnv -st` trên **CPU** ở chế độ một
+chạy thử 16 token bằng `llama-cli -ngl 0 -st` trên **CPU** ở chế độ một
 lượt, tránh để chương trình chờ nhập tiếp. Kết quả:
 
 ```text
