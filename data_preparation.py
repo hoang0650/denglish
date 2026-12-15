@@ -5,11 +5,10 @@ An optional JSONL row has instruction, input, output and approved_for_training=t
 """
 
 import argparse
+import hashlib
 import json
 import random
 from pathlib import Path
-
-from datasets import Dataset, DatasetDict
 
 ROOT = Path(__file__).resolve().parent
 SYSTEM = "Bạn là gia sư Denglish. Giải thích ngắn gọn bằng tiếng Việt; sửa câu tiếng Anh/Đức chính xác. Với OCR từ ảnh, chỉ nhận xét chữ nhìn thấy. Với bản chép lời âm thanh, có thể sửa ngữ pháp nhưng không chấm phát âm; việc đó do subagent âm thanh riêng thực hiện."
@@ -37,6 +36,7 @@ def normalize(row):
 
 
 def prepare_datasets(approved_jsonl=None, output=None, seed=42):
+    from datasets import Dataset, DatasetDict
     # Generated STT/vocabulary/grammar rows contain unsupported hearing claims
     # and semantically broken examples (for example "The food is happy").
     # Keep hand-authored legacy rows plus reviewed curated rows only.
@@ -70,9 +70,83 @@ def prepare_datasets(approved_jsonl=None, output=None, seed=42):
     return data
 
 
+def prepare_german_viesi(approved_jsonl=None, output=None, seed=42):
+    """Prepare reviewed German tutor turns for a new VIESI model.
+
+    Legacy generated English/STT rows are deliberately excluded.  The small
+    built-in curated set is useful for a smoke test, not for a full model.
+    """
+    source = json.loads((ROOT / "vn_mix_data.json").read_text(encoding="utf-8"))
+    rows = [(row, f"curated:{i}") for i, row in enumerate(source)
+            if row.get("type") == "curated_german"]
+    if approved_jsonl:
+        with Path(approved_jsonl).open(encoding="utf-8") as stream:
+            for number, line in enumerate(stream, 1):
+                if not line.strip():
+                    continue
+                row = json.loads(line)
+                if row.get("approved_for_training") is not True:
+                    raise ValueError(f"line {number}: approved_for_training must be true")
+                if str(row.get("target_language", "")).lower() not in {"de", "german", "deutsch"}:
+                    raise ValueError(f"line {number}: target_language must be de")
+                rows.append((row, f"approved:{number}"))
+
+    groups = {}
+    answers = {}
+    for row, origin in rows:
+        modality = str(row.get("modality") or "text").lower()
+        if modality == "image_ocr" and row.get("ocr_verified") is not True:
+            raise ValueError(f"{origin}: OCR text must be checked against the image")
+        if modality == "audio_transcript" and row.get("audio_verified") is not True:
+            raise ValueError(f"{origin}: transcript must be checked against the audio")
+        item = normalize(row)
+        if item is None:
+            continue
+        prompt = item["prompt"][1]["content"]
+        completion = item["completion"][0]["content"]
+        key = " ".join(prompt.casefold().split())
+        if key in answers:
+            if answers[key] != completion:
+                raise ValueError(f"{origin}: conflicting answers for the same prompt")
+            continue
+        answers[key] = completion
+        group = str(row.get("conversation_id") or hashlib.sha256(key.encode()).hexdigest())
+        groups.setdefault(group, []).append({"prompt": prompt, "completion": completion,
+                                               "modality": modality, "target_language": "de"})
+
+    if len(groups) < 2:
+        raise ValueError("Need at least two distinct German conversations")
+    keys = sorted(groups)
+    random.Random(seed).shuffle(keys)
+    eval_count = min(len(keys) - 1, max(1, round(len(keys) * 0.1)))
+    eval_keys = set(keys[:eval_count])
+    target = Path(output) if output else ROOT / "processed_dataset" / "denglish-viesi-de"
+    target.mkdir(parents=True, exist_ok=True)
+    counts = {}
+    for split in ("train", "eval"):
+        selected = [row for key in keys if (key in eval_keys) == (split == "eval")
+                    for row in groups[key]]
+        counts[split] = len(selected)
+        with (target / f"{split}.jsonl").open("w", encoding="utf-8") as stream:
+            for row in selected:
+                stream.write(json.dumps(row, ensure_ascii=False) + "\n")
+    manifest = {"project": "denglish", "architecture": "viesi", "target_language": "de",
+                "seed": seed, "train_examples": counts["train"],
+                "eval_examples": counts["eval"], "reviewed_source": str(approved_jsonl) if approved_jsonl else None}
+    (target / "dataset_manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"German VIESI: {counts['train']} train / {counts['eval']} eval -> {target}")
+    return manifest
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--approved-jsonl", type=Path)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--viesi-german", action="store_true",
+                        help="Prepare reviewed German-only JSONL for VIESI from scratch")
     args = parser.parse_args()
-    prepare_datasets(args.approved_jsonl, args.output)
+    if args.viesi_german:
+        prepare_german_viesi(args.approved_jsonl, args.output)
+    else:
+        prepare_datasets(args.approved_jsonl, args.output)

@@ -1,12 +1,13 @@
 # Huấn luyện các model Denglish và PHHotel
 
-Tài liệu này hướng dẫn **ba pipeline riêng** trong repo `denglish`. Chạy lệnh từ
+Tài liệu này hướng dẫn các pipeline riêng trong repo `denglish`. Chạy lệnh từ
 thư mục gốc của repo trên máy có CUDA GPU (ví dụ RunPod). Các lệnh upload mặc
 định chỉ kiểm tra; không tự đăng model khi train xong.
 
 | Model | Việc được học | Script dữ liệu | Script train | Đích Hugging Face |
 | --- | --- | --- | --- | --- |
-| Denglish tutor | Sửa bài đọc/viết, giải thích tiếng Anh/Đức từ text, OCR hoặc bản chép lời | `data_preparation.py` | `train.py --project denglish` | `phgrouptechs/Denglish-8B-Instruct` |
+| Gia sư tiếng Đức VIESI mới | Văn bản tiếng Đức và giải thích tiếng Việt từ dữ liệu đã duyệt; train từ đầu | `data_preparation.py --viesi-german` | `train_viesi.py` (pretrain rồi SFT) | Chưa phát hành; checkpoint cục bộ |
+| Denglish Llama cũ | Adapter sửa bài Anh/Đức hiện hành | `data_preparation.py` | `train.py --project denglish --legacy-llama` | `phgrouptechs/Denglish-8B-Instruct` |
 | Hotel agent | Tư vấn Fanpage/Zalo OA/Telegram; học dùng kết quả tool, văn bản OCR và bản chép lời đã duyệt; trả lời có thể đưa qua TTS | `data_preparation1.py` | `train.py --project hotel-agent` | `phgrouptechs/hotel-agent` |
 | Pronunciation assessor | Chấm điểm tổng thể từ **âm thanh gốc + câu mẫu** | `pronunciation_data.py` / `prepare_speechocean762.py` | `train_pronunciation.py` | `phgrouptechs/denglish-pronunciation` |
 
@@ -15,7 +16,7 @@ thư mục gốc của repo trên máy có CUDA GPU (ví dụ RunPod). Các lệ
 1. Dùng Python 3.10+ trong virtual environment trên máy Linux có GPU. Cài bản
    PyTorch và torchaudio tương thích driver/CUDA theo
    [hướng dẫn chính thức của PyTorch](https://pytorch.org/get-started/locally/).
-2. Trong thư mục repo, cài **phụ thuộc train** và kiểm tra GPU:
+2. Với **pipeline LoRA cũ và hotel-agent**, cài phụ thuộc train và kiểm tra GPU:
 
    ```bash
    python -m pip install -r requirements.training.txt
@@ -67,7 +68,73 @@ Nếu repo Hugging Face đích đã công khai, script upload sẽ yêu cầu th
 `--public` sau khi bạn rà lại quyền dữ liệu; mặc định không tự đổi trạng thái
 riêng tư/công khai của repo đã tồn tại.
 
-## 2. Denglish tutor: đọc, viết, giải thích bài
+## 2. Gia sư tiếng Đức mới trên kiến trúc VIESI
+
+Đây là **model mới khởi tạo từ đầu** bằng `viesi` 0.3.7; không thể nạp trọng số
+Llama 3 hay adapter Denglish cũ vào VIESI. Cấu hình
+`configs/viesi_denglish_de.yaml` dùng SSM/Mamba-2 xen MLA cửa sổ trượt; VIESI
+vẫn có lớp attention, nhưng không nạp hoặc fine-tune một Transformer LLM khác.
+MoD/MoE, BitLinear và verifier thử nghiệm để tắt cho baseline ổn định. Mô hình
+chỉ xử lý văn bản; OCR, nhận giọng và chấm phát âm vẫn ở các bộ phận riêng.
+
+Trên pod có CUDA, cài PyTorch tương thích driver trước, sau đó:
+
+```bash
+cd /workspace/denglish
+python -m pip install -r requirements.viesi.txt
+python -c "import viesi; print(viesi.__version__)"  # kỳ vọng 0.3.7
+```
+
+Nếu cần dùng mã VIESI mới hơn bản PyPI, thay lệnh cài bằng
+`python -m pip install -e /workspace/viesi` sau khi clone đúng commit của
+[repo VIESI](https://github.com/hoang0650/viesi). Ghi lại commit đó trong
+nhật ký train; không tự thay version khi đang chạy dở một checkpoint.
+
+Chuẩn bị **hai nguồn đã được phép sử dụng**: (1) corpus UTF-8 nhiều văn bản
+tiếng Đức và tiếng Việt để pretrain từ đầu; (2) JSONL các bài sửa/giải thích
+tiếng Đức đã được người phụ trách kiểm tra. Mỗi dòng JSONL cần
+`instruction`, `input` (có thể rỗng), `output`, `target_language: "de"`,
+`approved_for_training: true`. Nếu là OCR thêm `modality: "image_ocr"` và
+`ocr_verified: true`; nếu là transcript thêm `modality: "audio_transcript"`
+và `audio_verified: true`. Không đưa ảnh/audio, dữ liệu riêng tư hoặc bài chưa
+kiểm chứng vào corpus. Các lượt cùng `conversation_id` được giữ trong một split.
+
+```json
+{"instruction":"Sửa câu tiếng Đức và giải thích bằng tiếng Việt","input":"Ich habe ein Hund.","output":"Ich habe einen Hund. Hund giống đực và là tân ngữ Akkusativ nên ein đổi thành einen.","target_language":"de","approved_for_training":true,"conversation_id":"reviewed-lesson-001"}
+```
+
+```bash
+python data_preparation.py --viesi-german --approved-jsonl /data/reviewed_german.jsonl
+cat processed_dataset/denglish-viesi-de/dataset_manifest.json
+python train_viesi.py --stage pretrain --corpus /data/reviewed_de_vi_corpus.txt --steps 1000
+python train_viesi.py --stage sft --steps 300 --lr 5e-5
+```
+
+`/data/...` là đường dẫn ví dụ; kiểm tra file thật bằng `test -f` trước khi chạy.
+Lệnh chuẩn bị chỉ lấy 23 mẫu `curated_german` trong repo và JSONL đã duyệt,
+loại prompt trùng/xung đột, tách train/eval theo cuộc trò chuyện. Riêng dữ liệu
+sẵn có hiện chỉ còn **21 train, 2 eval**, nên **chưa đủ** để train gia sư hoàn
+chỉnh. SFT chặn dưới 100 train/10 eval sau tokenization; pretrain chặn corpus
+dưới 20 MB hoặc 5 triệu token. Đây là ngưỡng tối thiểu kỹ thuật, không phải
+bằng chứng model đạt chất lượng; muốn dùng thực tế cần corpus lớn hơn nhiều và
+đánh giá độc lập trên bài mới của người học Việt Nam.
+
+`train_viesi.py` huấn luyện tokenizer byte-level 32K trên corpus, pretrain
+ngôn ngữ bằng causal loss, rồi SFT chỉ trên token câu trả lời. Nó có gradient
+accumulation, bf16 khi GPU hỗ trợ, gradient checkpointing, clipping, cosine LR,
+eval/early stopping và checkpoint để tiếp tục bằng `--resume` (giữ cùng corpus,
+dataset, config và output). Best checkpoint nằm ở
+`outputs/denglish-viesi-de/pretrain` và `.../sft`; file `last_checkpoint.pt`
+phục vụ resume. Dùng output mới nếu đổi corpus/tokenizer hoặc muốn train lại từ
+đầu. Có thể chạy hai giai đoạn bằng
+`./setup_and_train.sh denglish /data/reviewed_de_vi_corpus.txt /data/reviewed_german.jsonl`.
+
+**Không** dùng `upload_hf.py`, `build_and_push_gguf.py` hoặc GGUF Llama cũ để
+phát hành checkpoint VIESI. Chưa có converter GGUF được kiểm chứng cho kiến trúc
+này; cần đánh giá chất lượng, kiểm tra runtime và xây đường xuất/phát hành riêng.
+Model Denglish đang chạy hoặc trên Hub không tự thay đổi khi train VIESI.
+
+## 2b. Denglish Llama cũ: tái lập adapter hiện hành
 
 `data_preparation.py` lấy các dòng phù hợp trong `vn_mix_data.json`, loại dữ
 liệu STT/grammar/vocabulary tổng hợp chất lượng kém, bỏ trùng và tách train/eval.
@@ -84,7 +151,7 @@ pháp, không suy ra điểm phát âm từ transcript.
 
 ```bash
 python data_preparation.py
-python train.py --project denglish
+python train.py --project denglish --legacy-llama
 python upload_hf.py --project denglish                 # dry run
 # Repo Hugging Face đích đang công khai: chỉ sau khi kiểm tra quyền dữ liệu
 python upload_hf.py --project denglish --confirm-upload --public
@@ -113,7 +180,7 @@ Adapter được lưu ở `outputs/denglish`. Base model mặc định trong `tr
 Transformers mới, bản đã lượng tử hóa sẵn có thể báo `MISMATCH` hàng loạt ở các
 lớp linear. Không dùng `ignore_mismatched_sizes=True`, vì như vậy các trọng số
 đó sẽ bị khởi tạo lại. Trên pod đã clone repo, chạy `git pull` rồi chạy lại
-`python train.py --project denglish`; tập dữ liệu đã chuẩn bị không cần tạo lại.
+`python train.py --project denglish --legacy-llama`; tập dữ liệu đã chuẩn bị không cần tạo lại.
 Trước khi train, code yêu cầu tối thiểu
 100 mẫu train và 10 mẫu eval. `voice_assistant.py` nạp adapter này khi chạy luồng
 gia sư cục bộ; worker AI Markets hiện **không** triển khai luồng gia sư đó.
@@ -254,7 +321,7 @@ cần OCR văn bản riêng, và tích hợp nhận voice từ webhook cùng n�
 hotel-agent vào dịch vụ đang chạy cần triển khai, kiểm
 thử riêng. Chỉ train/upload adapter **chưa** bật các luồng media trên production.
 
-## 4. Xuất GGUF cho CPU: Denglish tutor và hotel-agent
+## 4. Xuất GGUF cho CPU: adapter Denglish Llama cũ và hotel-agent
 
 Hai model này là **LoRA adapter**, nên cần ghép adapter với base model đầy đủ
 trước khi chuyển sang GGUF. `build_and_push_gguf.py` hỗ trợ cả hai project;

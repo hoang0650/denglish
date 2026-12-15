@@ -1,0 +1,4 @@
+# Install a CUDA-compatible PyTorch wheel first; see README_TRAINING.md.
+viesi==0.3.7
+tokenizers>=0.20
+numpy>=1.26

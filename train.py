@@ -13,7 +13,10 @@ PROFILES = {
 
 
 def train(project, base_model=None, dataset_path=None, output_dir=None, max_steps=-1,
-          demo=False):
+          demo=False, legacy_llama=False):
+    if project == "denglish" and not legacy_llama:
+        raise ValueError("Denglish now trains with VIESI: run train_viesi.py --stage pretrain, "
+                         "then --stage sft. Use --legacy-llama only to reproduce the old adapter.")
     # Transformers 5 may fetch executable Hub kernels while loading Qwen.
     # Training must work with the built-in PyTorch implementation instead.
     os.environ["USE_HUB_KERNELS"] = "0"
@@ -116,6 +119,8 @@ if __name__ == "__main__":
     parser.add_argument("--output-dir", type=Path)
     parser.add_argument("--max-steps", type=int, default=-1, help="Override two epochs; -1 keeps epoch schedule")
     parser.add_argument("--demo", action="store_true", help="Isolate a sandbox adapter and forbid upload to the production target")
+    parser.add_argument("--legacy-llama", action="store_true",
+                        help="Explicitly reproduce the old Denglish Llama LoRA; not the VIESI model")
     options = parser.parse_args()
     train(options.project, options.base_model, options.dataset_path,
-          options.output_dir, options.max_steps, options.demo)
+          options.output_dir, options.max_steps, options.demo, options.legacy_llama)
