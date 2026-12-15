@@ -204,7 +204,16 @@ def train(args) -> None:
         eval_examples = [encoded for row in eval_rows
                          if (encoded := encode_tutor_row(row, tokenizer, args.seq_len))]
         if not args.demo and (len(train_examples) < 100 or len(eval_examples) < 10):
-            raise ValueError("Need >=100 reviewed German train and >=10 eval examples after tokenization")
+            raise ValueError("Need >=100 selected German train and >=10 eval examples after tokenization")
+        if not args.demo:
+            levels = {"A1", "A2", "B1", "B2", "C1", "C2"}
+            for split, rows in (("train", train_rows), ("eval", eval_rows)):
+                present = {row.get("cefr_level") for row in rows}
+                if not levels.issubset(present):
+                    raise ValueError(f"{split} lacks CEFR levels: {sorted(levels - present)}")
+            skills = {row.get("skill") for row in train_rows}
+            if not {"vocabulary_exercise", "vocabulary_grading"}.issubset(skills):
+                raise ValueError("Training split lacks level-tagged exercise and grading examples")
         if not train_examples or not eval_examples:
             raise ValueError("No usable German tutor examples")
         train_iter = _batches_sft(train_examples, args.batch_size,

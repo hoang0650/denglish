@@ -90,31 +90,77 @@ Nếu cần dùng mã VIESI mới hơn bản PyPI, thay lệnh cài bằng
 [repo VIESI](https://github.com/hoang0650/viesi). Ghi lại commit đó trong
 nhật ký train; không tự thay version khi đang chạy dở một checkpoint.
 
-Chuẩn bị **hai nguồn đã được phép sử dụng**: (1) corpus UTF-8 nhiều văn bản
-tiếng Đức và tiếng Việt để pretrain từ đầu; (2) JSONL các bài sửa/giải thích
-tiếng Đức đã được người phụ trách kiểm tra. Mỗi dòng JSONL cần
-`instruction`, `input` (có thể rỗng), `output`, `target_language: "de"`,
-`approved_for_training: true`. Nếu là OCR thêm `modality: "image_ocr"` và
-`ocr_verified: true`; nếu là transcript thêm `modality: "audio_transcript"`
-và `audio_verified: true`. Không đưa ảnh/audio, dữ liệu riêng tư hoặc bài chưa
-kiểm chứng vào corpus. Các lượt cùng `conversation_id` được giữ trong một split.
+`vn_mix_data.json` đã rời khỏi repo và **không được nạp lại**. Bước đầu tiên
+lấy sáu lát dữ liệu từ Hugging Face, giới hạn số hàng và ghi commit nguồn vào
+`hf_data/source_manifest.json`:
+
+1. [Wikipedia tiếng Đức](https://huggingface.co/datasets/wikimedia/wikipedia), cấu hình `20231101.de`: văn bản pretrain, CC BY-SA 3.0/GFDL.
+2. [Wikipedia tiếng Việt](https://huggingface.co/datasets/wikimedia/wikipedia), cấu hình `20231101.vi`: văn bản pretrain, cùng giấy phép.
+3. [Multilingual GEC](https://huggingface.co/datasets/juancavallotti/multilingual-gec): chỉ hàng `de` thuộc split train, cặp câu sai/đúng để học sửa ngữ pháp; Apache 2.0. Đây là lỗi **tổng hợp**, không thay thế bài người học thật.
+4. [German Tutor Data](https://huggingface.co/datasets/kessenma/gemma4-german-tutor-data): chỉ `packed/train.jsonl` và câu sửa/`OK`; bỏ phần WHY tiếng Anh và các hàng general instruction; CC BY 4.0. Cặp sửa lỗi do teacher model tạo và được tác giả rà, chưa được nhóm mình kiểm từng hàng.
+5. [German CEFR](https://huggingface.co/datasets/EliasAhl/german-cefr): chỉ split train, nhãn A1–C2 gắn cho **đoạn viết của người học**; không lấy từ trong bài làm đáp án đúng vì văn bản người học có thể có lỗi; CC BY-SA 4.0.
+6. [KR Vocabulary Synth v3](https://huggingface.co/datasets/koalareads/kr-vocab-synth-20260327-v3): chỉ nhận bài dịch trực tiếp thuộc split train, có câu hỏi rõ nghĩa, từ đích không lỗi mã hóa, câu trả lời mẫu khớp từ đích và câu hỏi chỉ có một đáp án trong tập; A1–C2, MIT. Không dùng phản hồi tổng hợp có thể bị cắt cụt. Câu hỏi gốc bằng tiếng Anh và vẫn cần người dạy rà nghĩa, cấp độ trước khi dùng thực tế.
+
+Tùy chọn thứ bảy là [Tatoeba Translations](https://huggingface.co/datasets/ymoslem/Tatoeba-Translations), lọc cặp Đức–Việt từ split train (`--include-tatoeba`); CC BY 2.0. Tập này rất lớn nên cần thời gian quét; không bật mặc định. Không dùng split `val`/`test` hoặc bộ `eval/` công khai để train. Ghi công và rà lại điều kiện chia sẻ tương ứng của từng nguồn trước khi phát hành checkpoint/dataset.
+
+Các nguồn HF là **dữ liệu ứng viên được lọc**, không phải bài đã được PHGroup
+duyệt thủ công. Một phần là dữ liệu tổng hợp. Sau khi tải, đọc mẫu từng nguồn,
+kiểm tra nhiễm PII/chất lượng, phân bố A1–C2, rồi mới train bản dùng thực tế.
+Nhãn CEFR của **văn bản** không phải đánh giá năng lực toàn diện của người học.
+Bài từ vựng hiện chỉ chấm đáp án tham chiếu; đáp án khác hợp lệ, bài viết mở,
+nghe và nói cần rubric/giám khảo hoặc bộ chấm riêng. `adaptive_tutor.py` chỉ
+gợi ý mức bài từ vựng tiếp theo sau ít nhất năm lần làm bài có kết quả thật ở mức
+hiện tại, không cấp chứng chỉ CEFR. Hồ sơ năng lực cá nhân cần lưu riêng kết quả
+từng kỹ năng và được đánh giá qua bài đủ độ phủ. Lệnh thử bài đóng:
+
+```bash
+python adaptive_tutor.py --dataset hf_data/german_tutor.jsonl
+python adaptive_tutor.py --dataset hf_data/german_tutor.jsonl --answer 'Antwort'
+```
+
+Định dạng mỗi dòng `--attempts` nếu có:
+`{"skill":"vocabulary","level":"B1","matches_reference":true}`. Đây là kết quả
+người học **đã làm**, không phải dữ liệu tự tạo để giả năng lực. Bộ hiện có chỉ
+đủ cho bài từ vựng đóng và ví dụ sửa ngữ pháp; **chưa đủ** để chấm toàn diện
+nghe, nói, đọc, viết A1–C2. Cần thêm bài thực và nhãn chấm của giáo viên cho
+những kỹ năng đó.
+
+Nếu bổ sung JSONL nội bộ đã kiểm tra, mỗi dòng cần `instruction`, `input`,
+`output`, `target_language: "de"`, `approved_for_training: true`. Với OCR thêm
+`modality: "image_ocr"`, `ocr_verified: true`; với transcript thêm
+`modality: "audio_transcript"`, `audio_verified: true`. Dữ liệu cùng
+`conversation_id` luôn nằm chung một split.
 
 ```json
 {"instruction":"Sửa câu tiếng Đức và giải thích bằng tiếng Việt","input":"Ich habe ein Hund.","output":"Ich habe einen Hund. Hund giống đực và là tân ngữ Akkusativ nên ein đổi thành einen.","target_language":"de","approved_for_training":true,"conversation_id":"reviewed-lesson-001"}
 ```
 
 ```bash
-python data_preparation.py --viesi-german --approved-jsonl /data/reviewed_german.jsonl
+python fetch_hf_german.py --output hf_data
+python data_preparation.py --viesi-german --input-jsonl hf_data/german_tutor.jsonl
 cat processed_dataset/denglish-viesi-de/dataset_manifest.json
-python train_viesi.py --stage pretrain --corpus /data/reviewed_de_vi_corpus.txt --steps 1000
+python train_viesi.py --stage pretrain --corpus hf_data/pretrain_de_vi.txt --steps 1000
 python train_viesi.py --stage sft --steps 300 --lr 5e-5
 ```
 
-`/data/...` là đường dẫn ví dụ; kiểm tra file thật bằng `test -f` trước khi chạy.
-Lệnh chuẩn bị chỉ lấy 23 mẫu `curated_german` trong repo và JSONL đã duyệt,
-loại prompt trùng/xung đột, tách train/eval theo cuộc trò chuyện. Riêng dữ liệu
-sẵn có hiện chỉ còn **21 train, 2 eval**, nên **chưa đủ** để train gia sư hoàn
-chỉnh. SFT chặn dưới 100 train/10 eval sau tokenization; pretrain chặn corpus
+Khi đã tải các nguồn lớn trước đó và chỉ cần cập nhật bộ lọc bài tập, dùng
+`python fetch_hf_german.py --output hf_data --reuse-export`. Lệnh này chỉ tái sử
+dụng dữ liệu khi revision và giấy phép của năm nguồn cũ vẫn khớp manifest;
+không giữ các bài điền từ phát sinh từ văn bản người học có lỗi.
+
+Thư mục `hf_data/` không được đưa lên Git. Lần tải kiểm tra local lấy 24.000
+văn bản Wikipedia (corpus khoảng 69 MB), 20.000 cặp GEC, 799 cặp German Tutor
+và 550 văn bản CEFR. Bản v3 giữ 1.263 bài từ vựng sau lọc. Đây là số hàng sau bộ lọc trên revision đã ghi, có thể đổi khi chọn revision khác.
+Sau tách tập thực tế có 1.138 bài từ vựng train và 125 bài eval; riêng C2
+chỉ có 16 bài train và 4 bài eval. Đây là độ phủ kỹ thuật tối thiểu, chưa đủ
+để kết luận model tạo/chấm bài C2 tốt. Cần thêm bài C2 được giáo viên duyệt.
+Downloader tải theo giới hạn mặc định,
+lọc bản trùng, ghi giấy phép và revision. Có thể tăng giới hạn bằng `--max-wiki-de`,
+`--max-wiki-vi`, `--max-gec`, `--max-cefr`, `--max-vocab`; dùng `--include-tatoeba` nếu muốn
+quét thêm cặp Đức–Việt. Lệnh chuẩn bị tách train/eval theo văn bản/cuộc trò
+chuyện, giữ các mẫu tạo/chấm từ cùng bài từ vựng chung một split. SFT chặn
+dưới 100 train/10 eval sau tokenization và yêu cầu có A1, A2, B1, B2, C1, C2 ở
+cả hai split, cùng ví dụ tạo/chấm bài từ vựng. Pretrain chặn corpus
 dưới 20 MB hoặc 5 triệu token. Đây là ngưỡng tối thiểu kỹ thuật, không phải
 bằng chứng model đạt chất lượng; muốn dùng thực tế cần corpus lớn hơn nhiều và
 đánh giá độc lập trên bài mới của người học Việt Nam.
@@ -127,7 +173,7 @@ dataset, config và output). Best checkpoint nằm ở
 `outputs/denglish-viesi-de/pretrain` và `.../sft`; file `last_checkpoint.pt`
 phục vụ resume. Dùng output mới nếu đổi corpus/tokenizer hoặc muốn train lại từ
 đầu. Có thể chạy hai giai đoạn bằng
-`./setup_and_train.sh denglish /data/reviewed_de_vi_corpus.txt /data/reviewed_german.jsonl`.
+`./setup_and_train.sh denglish hf_data` (nếu thiếu `hf_data`, script sẽ tải nguồn trước).
 
 **Không** dùng `upload_hf.py`, `build_and_push_gguf.py` hoặc GGUF Llama cũ để
 phát hành checkpoint VIESI. Chưa có converter GGUF được kiểm chứng cho kiến trúc
@@ -136,9 +182,8 @@ Model Denglish đang chạy hoặc trên Hub không tự thay đổi khi train V
 
 ## 2b. Denglish Llama cũ: tái lập adapter hiện hành
 
-`data_preparation.py` lấy các dòng phù hợp trong `vn_mix_data.json`, loại dữ
-liệu STT/grammar/vocabulary tổng hợp chất lượng kém, bỏ trùng và tách train/eval.
-Có thể bổ sung file JSONL đã được người phụ trách rà soát. Ví dụ một dòng:
+Pipeline Llama cũ chỉ nhận file JSONL được người phụ trách rà soát; dữ liệu
+huấn luyện cũ đã bỏ khỏi repo. Ví dụ một dòng:
 
 ```json
 {"instruction":"Sửa câu tiếng Anh sau và giải thích bằng tiếng Việt","input":"She go to school yesterday.","output":"She went to school yesterday. Vì mốc thời gian là yesterday, dùng quá khứ đơn went.","modality":"text","approved_for_training":true}
@@ -150,7 +195,7 @@ Có thể bổ sung file JSONL đã được người phụ trách rà soát. V�
 pháp, không suy ra điểm phát âm từ transcript.
 
 ```bash
-python data_preparation.py
+python data_preparation.py --approved-jsonl /data/reviewed_tutor.jsonl
 python train.py --project denglish --legacy-llama
 python upload_hf.py --project denglish                 # dry run
 # Repo Hugging Face đích đang công khai: chỉ sau khi kiểm tra quyền dữ liệu
@@ -162,17 +207,15 @@ cả `--confirm-upload` và `--public`. Chỉ chạy sau khi rà quyền công b
 Script chỉ gửi adapter, tokenizer và manifest cuối cùng; các thư mục
 `checkpoint-*` và trạng thái optimizer không được gửi lên Hub.
 
-Lệnh đầu tiên dùng dữ liệu sẵn có trong `vn_mix_data.json`; **không cần** file
-`/data/reviewed_tutor.jsonl`. Nếu bạn đã tạo và đưa một JSONL đã duyệt lên pod,
-kiểm tra đường dẫn thực rồi chạy lại bước chuẩn bị dữ liệu **trước khi train**:
+Kiểm tra file JSONL có thật trước khi train adapter cũ:
 
 ```bash
 test -f /data/reviewed_tutor.jsonl
 python data_preparation.py --approved-jsonl /data/reviewed_tutor.jsonl
 ```
 
-`/data/reviewed_tutor.jsonl` chỉ là đường dẫn ví dụ. Nếu lệnh `test -f` thất
-bại, bỏ qua khối lệnh tùy chọn này và train bằng tập vừa tạo ở bước đầu.
+`/data/reviewed_tutor.jsonl` chỉ là đường dẫn ví dụ. Nếu không có file này,
+không chạy lại pipeline Llama cũ.
 
 Adapter được lưu ở `outputs/denglish`. Base model mặc định trong `train.py` là
 `unsloth/llama-3-8b-Instruct` (trọng số gốc); script lượng tử hóa 4-bit khi nạp

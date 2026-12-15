@@ -25,16 +25,27 @@ class FakeTokenizer:
 
 
 class GermanViesiPreparationTest(unittest.TestCase):
-    def test_curated_only_and_group_split(self):
+    def test_explicit_hf_input_and_group_split(self):
         with TemporaryDirectory() as temp:
             target = Path(temp) / "dataset"
-            manifest = prepare_german_viesi(output=target)
-            self.assertEqual(manifest["train_examples"] + manifest["eval_examples"], 23)
+            source = Path(temp) / "hf.jsonl"
+            rows = [{"instruction": "Sửa câu", "input": f"Ich bin {i} Jahre alt.",
+                     "output": f"Ich bin {i} Jahre alt.", "target_language": "de",
+                     "source_repo": "juancavallotti/multilingual-gec",
+                     "source_license": "apache-2.0", "source_split": "train",
+                     "selected_for_training": True, "conversation_id": f"g{i // 2}"}
+                    for i in range(4)]
+            source.write_text("\n".join(json.dumps(row) for row in rows), encoding="utf-8")
+            manifest = prepare_german_viesi(source, target)
+            self.assertEqual(manifest["train_examples"] + manifest["eval_examples"], 4)
             self.assertEqual(manifest["target_language"], "de")
-            rows = [json.loads(line) for split in ("train", "eval")
-                    for line in (target / f"{split}.jsonl").read_text(encoding="utf-8").splitlines()]
-            self.assertTrue(all(row["target_language"] == "de" for row in rows))
-            self.assertFalse(any("Correct my English" in row["prompt"] for row in rows))
+            self.assertEqual((manifest["train_examples"], manifest["eval_examples"]), (2, 2))
+            self.assertTrue(all(row["target_language"] == "de" for split in ("train", "eval")
+                                for row in map(json.loads, (target / f"{split}.jsonl").read_text(encoding="utf-8").splitlines())))
+
+    def test_no_implicit_legacy_data(self):
+        with self.assertRaisesRegex(ValueError, "input-jsonl"):
+            prepare_german_viesi()
 
     def test_requires_review_and_verified_ocr(self):
         with TemporaryDirectory() as temp:
@@ -46,9 +57,12 @@ class GermanViesiPreparationTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "OCR"):
                 prepare_german_viesi(source, Path(temp) / "dataset")
             row["ocr_verified"] = True
-            source.write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
+            second = dict(row, input="Ich habe Zeit.", output="Ich habe Zeit.",
+                          conversation_id="second")
+            source.write_text("\n".join(json.dumps(item, ensure_ascii=False)
+                                         for item in (row, second)), encoding="utf-8")
             manifest = prepare_german_viesi(source, Path(temp) / "dataset")
-            self.assertEqual(manifest["train_examples"] + manifest["eval_examples"], 24)
+            self.assertEqual(manifest["train_examples"] + manifest["eval_examples"], 2)
 
     def test_completion_only_labels_are_shifted_once(self):
         tokenizer = FakeTokenizer()

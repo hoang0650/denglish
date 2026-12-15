@@ -13,5 +13,7 @@ weights/
 .pytest_cache/
 outputs/
 processed_dataset/
+hf_data/
+hf_deps/
 pronunciation_data/
 *.bak-*
