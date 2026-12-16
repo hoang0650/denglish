@@ -354,6 +354,30 @@ Model Denglish đang chạy hoặc trên Hub không tự thay đổi khi train V
 
 ### Xuất GGUF riêng cho VIESI và đẩy lên Hugging Face
 
+#### Đã có file trên Windows và pod đã dừng
+
+Không cần thuê GPU để tải bản đã build. Mở PowerShell và kiểm tra bản lưu:
+
+```powershell
+Set-Location D:\phhotel\denglish\outputs\runpod-1216
+$ErrorActionPreference = 'Stop'
+foreach ($manifest in 'pretrain.sha256','sft.sha256','viesi-gguf/SHA256SUMS') {
+  foreach ($line in Get-Content $manifest) {
+    $hash, $file = $line -split '  ', 2
+    if ($manifest -like 'viesi*') { $file = "viesi-gguf/$file" }
+    if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $hash) { throw "Sai SHA-256 $file" }
+    Write-Output "OK $file"
+  }
+}
+```
+
+1. Kiểm tra đủ 11 dòng OK. Giữ lại cả thư mục này và `D:\phhotel\denglish\hf_data\de-run.tgz` để phục hồi theo hướng dẫn đầu tài liệu.
+2. Đăng nhập Hugging Face bằng tài khoản phgrouptechs. Mở repo `phgrouptechs/Denglish-VIESI-DE-GGUF`. Nếu chưa có, chọn New model, nhập `Denglish-VIESI-DE-GGUF`, chọn **Private**, rồi Create model.
+3. Chọn Files and versions → Add file → Upload files. Trong thư mục `D:\phhotel\denglish\outputs\runpod-1216\viesi-gguf` chọn đúng bốn file `denglish-viesi-de-f32.gguf`, `README.md`, `SHA256SUMS`, `viesi_gguf.py`. Không chọn thư mục cha hoặc checkpoint optimizer.
+4. Chọn Commit changes vào main. Chờ hoàn tất, mở lại Files and versions và đối chiếu dung lượng 557.707.200 byte, SHA-256 `a3f2280edcd9c8f7271b6384ca244aa1e13d7dc22081439d5e7ef44cbeca41dc` cho bản 16/12. Nếu chạy lại, dùng SHA256SUMS của bản mới. Cách này dùng phiên đăng nhập web, không cần nhập token.
+
+#### Build mới hoặc tải bằng HF_TOKEN
+
 **Chỉ sau khi SFT đã kết thúc** và đã sao lưu. Có thể làm trên CPU sau khi tắt pod để tiết kiệm phí. Script xuất F32 nguyên bản, nhúng tokenizer, cấu hình và manifest vào GGUF với `general.architecture=viesi`. Đây là định dạng cần trình đọc Python đi kèm, **chưa chạy trực tiếp bằng llama.cpp, LM Studio hoặc Ollama**. Không đổi nhãn thành Llama và không dùng lệnh Q4_K_M ở mục 4.
 
 1. Trên pod của phiên này, mở Bash tại `/workspace/de`. Nếu khôi phục từ bản tar, lấy thêm `viesi_gguf.py` từ repo. Dùng Python 3.12 với PyTorch sẵn có. Trên máy khác, thay `env/bin/python` bằng Python trong môi trường đã cài PyTorch và đổi thư mục làm việc về gốc repo.
