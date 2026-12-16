@@ -72,6 +72,46 @@ riêng tư/công khai của repo đã tồn tại.
 
 ## Tiếp tục phiên Denglish VIESI trên RunPod
 
+**Kết quả 16/12/2026 — phiên đã train xong.** Model 138.853.104 tham số, corpus
+14.646.756 token. Pretrain 1.000 bước, bản tốt nhất ở bước 900 (eval 15,4995).
+SFT 300 bước, bản tốt nhất ở bước 200 (eval 16,1329). Mỗi lần đánh giá lấy
+8 batch khác nhau nên không xem chênh lệch nhỏ là bằng chứng cải thiện.
+GGUF F32 557.707.200 byte qua kiểm tra 188 tensor và forward CPU. Khi giải mã
+greedy trên bốn mẫu eval (sửa câu, tạo bài A1, chấm B2 và C2), model chỉ sinh
+dấu chấm hoặc chuỗi rỗng. **Chưa dùng làm gia sư**. Cần xem lại khởi tạo,
+phân phối logits, thử học thuộc tập nhỏ và đánh giá lại trước khi mở rộng.
+
+**Tiếp tục từ bản sao Windows của phiên này:** trong repo, giữ
+`hf_data/de-run.tgz` và `outputs/runpod-1216/` cùng nhau. Đây là dữ liệu
+cục bộ, không đi theo Git. Trên pod mới có CUDA, tạo thư mục trống
+`/workspace/de`. Đưa `de-run.tgz` vào đó và tải nguyên thư mục
+`runpod-1216` lên `/workspace/de/outputs/denglish-viesi-de` (đổi tên thư mục,
+không lồng thêm một cấp). Trong Bash:
+
+```bash
+cd /workspace/de || exit 1
+tar -xzf de-run.tgz || exit 1
+D=outputs/denglish-viesi-de
+(cd "$D" && sha256sum -c pretrain.sha256 && sha256sum -c sft.sha256) || exit 1
+cp "$D"/{training.log,viesi_gguf.py,probe.py} .
+python -m venv --system-site-packages env
+env/bin/python -m pip install viesi==0.3.7 tokenizers==0.22.2 pyyaml numpy gguf==0.19.0
+env/bin/python probe.py
+```
+
+Muốn thử train thêm sau bước 300, sao lưu thư mục gốc trước. Ví dụ chạy
+thêm 100 bước SFT với tổng đích 400 (lịch LR sẽ tính lại, thứ tự mẫu có thể lặp).
+Chỉ dùng khi có ngân sách mới. Không chạy lại lệnh 300 bước với checkpoint 300.
+
+```bash
+nohup env/bin/python -u train_viesi.py --stage sft --steps 400 --lr 5e-5 --batch-size 8 --accum 1 --resume >continue.log 2>&1 </dev/null &
+tail -F continue.log
+```
+
+Các bước dưới dùng cho phiên bị gián đoạn. Khi đang train tiếp theo ví dụ trên,
+đọc `continue.log` thay cho `training.log`. Sau khi train thêm, tạo lại checksum
+và build lại GGUF từ trọng số đã chọn trước khi dùng.
+
 **Nếu vừa mất kết nối, bắt đầu ở bước 1.** Job chạy nền bằng `nohup`, đóng tab hoặc hết phiên chat không dừng GPU. Chỉ thao tác trên pod riêng của lần train này. Không khởi động thêm GPU khi job đang chạy.
 
 ### 1. Xem tiến độ mà không chạy lại
