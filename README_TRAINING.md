@@ -1,5 +1,7 @@
 # Huấn luyện các model Denglish và PHHotel
 
+**Đang chạy trên RunPod?** Xem ngay [cách kiểm tra, tiếp tục và tải checkpoint](#tiếp-tục-phiên-denglish-viesi-trên-runpod).
+
 Tài liệu này hướng dẫn các pipeline riêng trong repo `denglish`. Chạy lệnh từ
 thư mục gốc của repo trên máy có CUDA GPU (ví dụ RunPod). Các lệnh upload mặc
 định chỉ kiểm tra; không tự đăng model khi train xong.
@@ -67,6 +69,137 @@ gian thực tế phụ thuộc model, độ dài mẫu và batch size; nên th�
 Nếu repo Hugging Face đích đã công khai, script upload sẽ yêu cầu thêm
 `--public` sau khi bạn rà lại quyền dữ liệu; mặc định không tự đổi trạng thái
 riêng tư/công khai của repo đã tồn tại.
+
+## Tiếp tục phiên Denglish VIESI trên RunPod
+
+**Nếu vừa mất kết nối, bắt đầu ở bước 1.** Job chạy nền bằng `nohup`, đóng tab hoặc hết phiên chat không dừng GPU. Chỉ thao tác trên pod riêng của lần train này. Không khởi động thêm GPU khi job đang chạy.
+
+### 1. Xem tiến độ mà không chạy lại
+
+Trên RunPod → Pods → chọn pod Denglish đã tạo cho lần này → Connect → JupyterLab → Terminal. Trong **Bash** chạy:
+
+```bash
+cd /workspace/de || exit 1
+pwd
+nvidia-smi
+pgrep -af '^([^ ]*/)?python[0-9.]* -u train_viesi.py' || echo "Không thấy tiến trình train của phiên này"
+tail -n 15 training.log
+ls -lh outputs/denglish-viesi-de/{pretrain,sft}/ 2>/dev/null
+```
+
+- Nếu thấy Python đang chạy, dùng `tail -F training.log`. Nhấn Ctrl+C để thoát **tail**. Các dòng loss cách nhau 100 bước, có thể im lặng khá lâu. Kiểm tra thời gian sửa file checkpoint sau mỗi 50 bước.
+- Nếu thấy `Best pretrain checkpoint`, đợi SFT khởi động. Job ban đầu tự chuyển giai đoạn. Nếu thấy `Best sft checkpoint`, `status=0` và Python đã thoát, sang bước 4.
+- Nếu có lỗi hoặc không thấy job, kiểm tra lại sau 30 giây rồi sang bước 2. Nếu thiếu cả thư mục dự án, xem bước 5. Đừng chạy lại trình tải dữ liệu trên thư mục đang train.
+- Mức trần cho phiên 16/12/2026 là **10 USD** tính cả cài đặt và tải về. Giá lúc bắt đầu khoảng 0,92 USD/giờ. Tính từ lúc tạo pod và kiểm tra giá thực trên dashboard. Chừa thời gian tải file. Job không tự tắt pod.
+
+### 2. Xác định điểm khôi phục
+
+Chỉ làm khi **job đã dừng**. Từ `/workspace/de`, kiểm tra môi trường và đọc checkpoint của chính bạn:
+
+```bash
+env/bin/python - <<'PY'
+from pathlib import Path
+import torch, viesi, tokenizers
+from tokenizers import trainers
+print(viesi.__version__, tokenizers.__version__, torch.cuda.is_available())
+for stage in ("pretrain", "sft"):
+    path = Path("outputs/denglish-viesi-de") / stage / "last_checkpoint.pt"
+    if path.is_file():
+        state = torch.load(path, map_location="cpu", weights_only=True, mmap=True)
+        print(stage, "step", state["step"], "best eval", state["best_loss"])
+        del state
+    else:
+        print(stage, "chưa có checkpoint để resume")
+PY
+```
+
+Kỳ vọng VIESI 0.3.7, tokenizers 0.22.2, CUDA True. Nếu thiếu `trainers`, chạy `env/bin/python -m pip install tokenizers==0.22.2`. Cảnh báo thiếu fused RMSNorm vẫn có thể chạy bằng PyTorch. Nếu có traceback, xử lý lỗi cuối trước khi chạy tiếp.
+
+### 3. Chạy tiếp đúng giai đoạn
+
+Giữ nguyên dữ liệu, tokenizer, cấu hình và đường dẫn. `--steps` là **tổng số bước đích**. Lần này batch 8, tích lũy 1, chuỗi tối đa 512 token. SFT 300 bước dùng khoảng 2.400 lượt mẫu trong 22.626 mẫu train. Có 2.512 mẫu eval, mỗi mốc chỉ đánh giá 8 batch. Resume khôi phục trọng số và optimizer, thứ tự mẫu SFT có thể lặp lại.
+
+Chọn **một** giá trị cho `MODE` ở dòng đầu khối lệnh:
+
+- `resume-pretrain` khi pretrain bị ngắt, checkpoint dưới 1.000 bước và chưa có SFT.
+- `start-sft` khi pretrain đã hoàn tất hoặc early stopping, có `pretrain/viesi_weights.pt` và chưa có checkpoint SFT.
+- `resume-sft` khi SFT bị ngắt với checkpoint dưới 300 bước.
+- `fresh` chỉ khi chưa có checkpoint hoặc trọng số ở cả hai giai đoạn và dữ liệu đã sẵn sàng. Nếu SFT đã hoàn tất, bỏ qua khối này.
+
+```bash
+MODE=resume-pretrain
+cd /workspace/de || exit 1
+(
+  set -eu
+  if pgrep -af '^[^ ]*python[0-9.]* .*train_viesi[.]py'; then echo "Job còn chạy"; exit 1; fi
+  D=outputs/denglish-viesi-de
+  P=(env/bin/python -u train_viesi.py --stage pretrain --corpus hf_data/pretrain_de_vi.txt --steps 1000 --batch-size 8 --accum 1)
+  S=(env/bin/python -u train_viesi.py --stage sft --steps 300 --lr 5e-5 --batch-size 8 --accum 1)
+  case "$MODE" in
+    fresh|resume-pretrain)
+      test ! -f "$D/sft/last_checkpoint.pt" && test ! -f "$D/sft/viesi_weights.pt" || exit 1
+      if [ "$MODE" = fresh ]; then
+        test ! -f "$D/pretrain/last_checkpoint.pt"
+        test ! -f "$D/pretrain/viesi_weights.pt"
+      else
+        test -s "$D/pretrain/last_checkpoint.pt"
+        P+=(--resume)
+      fi
+      nohup bash -c '"$@" && env/bin/python -u train_viesi.py --stage sft --steps 300 --lr 5e-5 --batch-size 8 --accum 1; echo status=$?' _ "${P[@]}" >>training.log 2>&1 </dev/null &
+      ;;
+    start-sft|resume-sft)
+      test -s "$D/pretrain/viesi_weights.pt"
+      if [ "$MODE" = resume-sft ]; then
+        test -s "$D/sft/last_checkpoint.pt"
+        S+=(--resume)
+      else
+        test ! -f "$D/sft/last_checkpoint.pt"
+        test ! -f "$D/sft/viesi_weights.pt"
+      fi
+      nohup bash -c '"$@"; echo status=$?' _ "${S[@]}" >>training.log 2>&1 </dev/null &
+      ;;
+    *) echo "MODE không hợp lệ"; exit 1 ;;
+  esac
+  echo "PID nền $!"
+)
+```
+
+Quay lại bước 1. Đọc **cuối** log vì các lần chạy trước vẫn được giữ. Nếu báo source changed, khôi phục đúng bản dữ liệu gốc và kiểm tra SHA-256. Không bỏ kiểm tra này.
+
+### 4. Lưu trước khi dừng GPU
+
+Sau khi tiến trình thoát, đóng gói cả trọng số tốt nhất và trạng thái để train tiếp. Dùng cùng cách này nếu phiên bị ngắt và cần chuyển máy. Chỉ đóng gói khi file đã ngừng thay đổi.
+
+```bash
+cd /workspace/de || exit 1
+df -h .
+tar --exclude=corpus.uint32 -cf /workspace/denglish-backup.tar train_viesi.py configs/viesi_denglish_de.yaml hf_data/pretrain_de_vi.txt processed_dataset/denglish-viesi-de outputs/denglish-viesi-de training.log &&
+sha256sum /workspace/denglish-backup.tar
+```
+
+Trong JupyterLab mở `/workspace`, nhấp phải `denglish-backup.tar` → Download. Hoặc dùng SCP với đúng cổng và máy chủ ở Connect → SSH over exposed TCP. Trên PowerShell kiểm tra bản tải về:
+
+```powershell
+Set-Location "$HOME\Downloads"
+Get-FileHash .\denglish-backup.tar -Algorithm SHA256
+tar -tf .\denglish-backup.tar | Select-String 'checkpoint.pt|viesi_weights.pt|tokenizer.json|training_manifest.json'
+```
+
+So khớp **toàn bộ** SHA-256 với kết quả trên pod. Kiểm tra đủ các giai đoạn đã chạy. Chỉ sau khi xác minh bản sao, chọn đúng pod Denglish → Stop và kiểm tra trạng thái. Ổ tạm có thể mất khi dừng. Không đưa dữ liệu, checkpoint hoặc khóa SSH lên Git. File `viesi_weights.pt` dùng để suy luận kèm config và tokenizer. Muốn dùng `--resume` phải có thêm `last_checkpoint.pt`.
+
+### 5. Khôi phục trên pod mới nếu mất ổ tạm
+
+Chỉ dùng pod mới trong ngân sách được duyệt. Chọn image PyTorch có CUDA tương thích (phiên này dùng Python 3.12 và PyTorch 2.8.0+cu129). Chuyển bản tar đã xác minh vào `/workspace`. Chạy trên thư mục mới, không giải nén đè job khác:
+
+```bash
+cd /workspace || exit 1
+mkdir de && cd de || exit 1
+tar -xf ../denglish-backup.tar || exit 1
+python -m venv --system-site-packages env
+env/bin/python -m pip install viesi==0.3.7 tokenizers==0.22.2 pyyaml numpy
+```
+
+Quay lại bước 2. Nếu chỉ có source Git và chưa sao lưu checkpoint, cần chuẩn bị dữ liệu và train mới theo mục 2. Git không lưu tiến độ GPU.
 
 ## 2. Gia sư tiếng Đức mới trên kiến trúc VIESI
 
