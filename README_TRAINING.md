@@ -309,9 +309,42 @@ phục vụ resume. Dùng output mới nếu đổi corpus/tokenizer hoặc mu�
 `./setup_and_train.sh denglish hf_data` (nếu thiếu `hf_data`, script sẽ tải nguồn trước).
 
 **Không** dùng `upload_hf.py`, `build_and_push_gguf.py` hoặc GGUF Llama cũ để
-phát hành checkpoint VIESI. Chưa có converter GGUF được kiểm chứng cho kiến trúc
-này; cần đánh giá chất lượng, kiểm tra runtime và xây đường xuất/phát hành riêng.
+phát hành checkpoint VIESI. Dùng công cụ riêng bên dưới.
 Model Denglish đang chạy hoặc trên Hub không tự thay đổi khi train VIESI.
+
+### Xuất GGUF riêng cho VIESI và đẩy lên Hugging Face
+
+**Chỉ sau khi SFT đã kết thúc** và đã sao lưu. Có thể làm trên CPU sau khi tắt pod để tiết kiệm phí. Script xuất F32 nguyên bản, nhúng tokenizer, cấu hình và manifest vào GGUF với `general.architecture=viesi`. Đây là định dạng cần trình đọc Python đi kèm, **chưa chạy trực tiếp bằng llama.cpp, LM Studio hoặc Ollama**. Không đổi nhãn thành Llama và không dùng lệnh Q4_K_M ở mục 4.
+
+1. Trên pod của phiên này, mở Bash tại `/workspace/de`. Nếu khôi phục từ bản tar, lấy thêm `viesi_gguf.py` từ repo. Dùng Python 3.12 với PyTorch sẵn có. Trên máy khác, thay `env/bin/python` bằng Python trong môi trường đã cài PyTorch và đổi thư mục làm việc về gốc repo.
+
+```bash
+cd /workspace/de || exit 1
+env/bin/python -m pip install gguf==0.19.0 viesi==0.3.7 tokenizers==0.22.2 huggingface_hub
+cat outputs/denglish-viesi-de/sft/training_manifest.json
+env/bin/python viesi_gguf.py
+```
+
+2. Kiểm tra file và thử sinh câu bằng CPU. Lệnh build đọc lại và so từng tensor với checkpoint, nạp strict, kiểm tra logits hữu hạn rồi mới thay file đích. `CPU OK` xác nhận nạp và chạy được, chưa chứng minh câu trả lời đúng.
+
+```bash
+(cd outputs/viesi-gguf && sha256sum -c SHA256SUMS)
+env/bin/python viesi_gguf.py --check outputs/viesi-gguf/denglish-viesi-de-f32.gguf --prompt "Sửa câu tiếng Đức này. Ich habe ein Hund."
+```
+
+3. Chỉ khi muốn tải lên, đặt secret `HF_TOKEN` có quyền ghi vào repo đích. Nếu chưa đặt secret, dùng `read -s` bên dưới để nhập ẩn. Không dán token vào mã nguồn, lịch sử lệnh hay chat. Lệnh sau build lại, kiểm tra rồi đẩy file, mã đọc, model card và SHA-256 trong cùng commit vào [phgrouptechs/Denglish-VIESI-DE-GGUF](https://huggingface.co/phgrouptechs/Denglish-VIESI-DE-GGUF). Repo mới mặc định riêng tư, script từ chối repo công khai. Không ghi đè repo Denglish-8B-Instruct.
+
+```bash
+if [ -z "${HF_TOKEN:-}" ]; then
+  read -rsp 'HF_TOKEN: ' HF_TOKEN
+  echo
+  export HF_TOKEN
+fi
+env/bin/python viesi_gguf.py --confirm-upload
+unset HF_TOKEN
+```
+
+4. Mở đường dẫn commit được in ra và kiểm tra Files and versions. Nếu gặp 403, kiểm tra quyền ghi hoặc tạo repo riêng tư trước rồi cấp quyền ghi đúng repo. Có thể chạy lại bước 3 mà không train lại. Giữ cả bản checkpoint gốc để resume. Để build từ thư mục sao lưu khác, thêm `--source outputs/runpod-1216/sft` vào lệnh build và lệnh upload nếu đó là nơi chứa bốn file SFT.
 
 ## 2b. Denglish Llama cũ: tái lập adapter hiện hành
 
